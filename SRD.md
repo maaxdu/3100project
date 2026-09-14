@@ -277,8 +277,6 @@ lead produces them.
 | US-07 | Receive notifications on session activity.           | TBD          |
 | US-08 | Edit/cancel a session or remove members.             | TBD          |
 
-_(To be filled in with actual file/line references as each feature is
-implemented.)_
 
 ---
 
