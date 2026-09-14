@@ -100,16 +100,37 @@ so that [Value/Benefit]."
 
 ### 2.1 User Features (The "Shall" Statements)
 
-| ID    | Requirement                                                                                                                                        | Priority |
-| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| US-01 | As a user, I want to sign up and log in (email/password or Google OAuth) so that I can access my account.                                          | 1        |
-| US-02 | As a user, I want to create a profile and tag the courses I'm enrolled in so that I can be matched with relevant study sessions.                   | 1        |
-| US-03 | As a user, I want to create a study session (course, topic, time, location, max size) so that others can find and join it.                         | 1        |
-| US-04 | As a user, I want to browse and filter sessions by course, date, and location so that I can find a compatible study group.                         | 2        |
-| US-05 | As a user, I want to join an open session with one click so that I don't have to coordinate manually.                                              | 2        |
-| US-06 | As a user, I want to search sessions by keyword/topic so that I can find help on a specific subject.                                               | 3        |
-| US-07 | As a user, I want to receive notifications when someone joins my session or a new session is posted for one of my courses so that I stay informed. | 3        |
-| US-08 | As a session creator, I want to edit, cancel, or remove members from my session so that I can manage my study group.                               | 2        |
+**US-01** — Priority 1
+As a user, I want to sign up and log in (email/password or Google OAuth)
+so that I can access my account.
+
+**US-02** — Priority 1
+As a user, I want to create a profile and tag the courses I'm enrolled in
+so that I can be matched with relevant study sessions.
+
+**US-03** — Priority 1
+As a user, I want to create a study session (course, topic, time,
+location, max size) so that others can find and join it.
+
+**US-04** — Priority 2
+As a user, I want to browse and filter sessions by course, date, and
+location so that I can find a compatible study group.
+
+**US-05** — Priority 2
+As a user, I want to join an open session with one click so that I don't
+have to coordinate manually.
+
+**US-06** — Priority 3
+As a user, I want to search sessions by keyword/topic so that I can find
+help on a specific subject.
+
+**US-07** — Priority 3
+As a user, I want to receive notifications when someone joins my session
+or a new session is posted for one of my courses so that I stay informed.
+
+**US-08** — Priority 2
+As a session creator, I want to edit, cancel, or remove members from my
+session so that I can manage my study group.
 
 ### 2.2 Admin Features
 
@@ -124,17 +145,34 @@ later version.
 
 The system shall...
 
-| ID    | Requirement                                                                                                                             | Priority |
-| ----- | --------------------------------------------------------------------------------------------------------------------------------------- | -------- |
-| FR-01 | Authenticate users via email/password, with Google OAuth as an option.                                                                  | 1        |
-| FR-02 | Allow users to create and update a profile, including enrolled courses.                                                                 | 1        |
-| FR-03 | Allow users to create a study session with course, topic, date/time, location, and max size.                                            | 1        |
-| FR-04 | Allow users to browse and filter sessions by course, date, and location.                                                                | 2        |
-| FR-05 | Allow users to join and leave sessions.                                                                                                 | 2        |
-| FR-06 | Allow keyword/topic search across sessions.                                                                                             | 3        |
-| FR-07 | Notify users when someone joins their session, a new session is posted for an enrolled course, or a joined session is updated/canceled. | 3        |
-| FR-08 | Allow session creators to edit, cancel, or remove members from a session.                                                               | 2        |
-| FR-09 | Automatically archive a session after its date/time has passed.                                                                         | 3        |
+**FR-01** — Priority 1
+Authenticate users via email/password, with Google OAuth as an option.
+
+**FR-02** — Priority 1
+Allow users to create and update a profile, including enrolled courses.
+
+**FR-03** — Priority 1
+Allow users to create a study session with course, topic, date/time,
+location, and max size.
+
+**FR-04** — Priority 2
+Allow users to browse and filter sessions by course, date, and location.
+
+**FR-05** — Priority 2
+Allow users to join and leave sessions.
+
+**FR-06** — Priority 3
+Allow keyword/topic search across sessions.
+
+**FR-07** — Priority 3
+Notify users when someone joins their session, a new session is posted
+for an enrolled course, or a joined session is updated/canceled.
+
+**FR-08** — Priority 2
+Allow session creators to edit, cancel, or remove members from a session.
+
+**FR-09** — Priority 3
+Automatically archive a session after its date/time has passed.
 
 ---
 
@@ -277,6 +315,8 @@ lead produces them.
 | US-07 | Receive notifications on session activity.           | TBD          |
 | US-08 | Edit/cancel a session or remove members.             | TBD          |
 
+_(To be filled in with actual file/line references as each feature is
+implemented.)_
 
 ---
 
