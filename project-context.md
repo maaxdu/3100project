@@ -1,56 +1,71 @@
-<!--
-NOTE: Draft project-context.md scaffolded from the team's product
-requirements notes. Replace/reconcile this with the actual template
-downloaded from Canvas for this course, if its structure differs.
--->
+# Project Context: StudySync
 
-# Project Context
+## Product
 
-Context for any AI coding agent (or new teammate) working in this repo.
+A web application that helps college students find and organize study
+groups. Students post their availability, courses, and topics they want
+to study, and the platform matches them with compatible peers.
 
-## What this project is
+## Users
 
-StudySync — a web app that helps college students find and organize study
-groups by matching them on course, topic, and availability. See
-[SRD.md](./SRD.md) for full requirements.
+- Students: create a profile, tag enrolled courses, browse/search
+  sessions, and join sessions with one click.
+- Session creators: a student who posted a session; can edit its
+  details, remove members, or cancel it.
 
-## Repo layout
+There is no separate manager, staff, or admin role planned for v1 — see
+Open questions.
 
-Monorepo with npm workspaces:
+## Evidence
 
-- `packages/frontend/` — React + TypeScript, built with Vite, styled with
-  Tailwind CSS. Entry point: `src/main.tsx`.
-- `packages/backend/` — Express + TypeScript API. Entry point:
-  `src/server.ts`. Will use Prisma + PostgreSQL once the schema lands
-  (not yet scaffolded).
+- Students resort to awkward Canvas/Discord posts, or rely on existing
+  friend groups, to find study partners.
+- Students in large lecture courses have a hard time meeting peers.
+- There's no centralized, low-effort way to say "I need help with
+  recursion in CSC 202 on Thursday night" and get matched with someone
+  in the same boat.
+- Students new to a university or transferring in lack an established
+  social circle to study with.
 
-Root-level tooling applies repo-wide: `.prettierrc` (formatting),
-per-package `eslint.config.js` (linting). See [CONTRIBUTING.md](./CONTRIBUTING.md)
-for the exact commands.
+## Confirmed decisions
 
-## Conventions
+- Users authenticate via email/password, with Google OAuth as an option.
+- A user's enrolled courses are the primary filter used for matching.
+- A session has: course, topic, date/time, location (or "virtual"), and
+  a max group size.
+- Sessions are filterable by course, date, and location, and joinable
+  with one click.
+- Only a session's creator can edit, cancel, or remove members from it.
+- A session archives automatically once its date/time has passed.
+- Passwords are hashed with bcrypt; secrets (DB credentials, JWT signing
+  key, OAuth credentials) live in environment variables, never in the
+  repo.
 
-- Language: TypeScript everywhere (frontend and backend) — avoid adding
-  new plain `.js` files.
-- Formatting is enforced by Prettier (`npm run format`); don't hand-format
-  or fight its output.
-- Run the relevant `lint:frontend` / `lint:backend` script before opening
-  a PR.
-- Package names in the workspace are `frontend` and `backend` (used with
-  `npm run <script> --workspace=<name>`).
-- Auth is planned as JWT + bcrypt (see SRD §2.1); no auth is implemented
-  yet in this scaffold.
+## Constraints
 
-## Current state
+- Do not include real student names, emails, or course schedules in
+  GenAI prompts.
+- Session-mutating endpoints must verify the requester is authorized
+  (e.g., only the creator can edit/cancel a session).
+- The system must serve the app over HTTPS in production.
+- The product owner and team approve product/policy decisions (e.g.,
+  moderation strictness, course-catalog sourcing) — an agent does not
+  invent them.
 
-This repo is freshly scaffolded (monorepo, Prettier, ESLint, minimal
-Vite/React app, minimal Express server). No database, auth, or feature
-code exists yet — see [SRD.md](./SRD.md) for the planned data model and
-API surface, and the "Milestones" the team has agreed on for build order.
+## Open questions
 
-## Where to look first
+- Should we seed the course list from a real catalog API, or keep it
+  manual entry?
+- Do we want to support multiple campuses, or scope to one school?
+- How strict should session moderation be (reporting, blocking)?
+- Is post-session feedback worth building in v1, or is it a v2 feature?
 
-- Product requirements / data model / API design: [SRD.md](./SRD.md)
-- Setup and workflow: [CONTRIBUTING.md](./CONTRIBUTING.md)
-- Frontend app root: `packages/frontend/src/App.tsx`
-- Backend server entry: `packages/backend/src/server.ts`
+## Task prompt pattern
+
+Using only the evidence and confirmed decisions above:
+
+1. Draft one user story for a named user.
+2. Draft Given / When / Then acceptance criteria.
+3. List assumptions separately.
+4. List questions that require a product-owner or team decision.
+5. Do not invent policy, timing, or feature scope not listed above.
