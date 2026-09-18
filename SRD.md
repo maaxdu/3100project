@@ -20,9 +20,11 @@
 
 ### Document History
 
-| Date       | Who   | What was changed                                               |
-| ---------- | ----- | -------------------------------------------------------------- |
-| 2026-09-14 | Ethan | Initial SRD drafted from the team's product requirements notes |
+| Date       | Who   | What was changed                                                                                 |
+| ---------- | ----- | ------------------------------------------------------------------------------------------------ |
+| 2026-09-14 | Ethan | Initial SRD drafted from the team's product requirements notes                                   |
+| 2026-09-18 | Ethan | Switched database/auth to Supabase (Postgres + Supabase Auth); Express remains the sole REST API |
+| 2026-09-18 | Ethan | Dropped Prisma; data access goes through the Supabase JS client directly (no ORM)                |
 
 ---
 
@@ -133,13 +135,12 @@ As a session creator, I want to edit, cancel, or remove members from my
 session so that I can manage my study group.
 
 **US-09** - Priority 3
-As a member of a study session, I want to message other members of that 
+As a member of a study session, I want to message other members of that
 session so I can communicate and coordinate further with them.
 
 **US-10** - Priority 3
-As a student, I want to update my profile with my most up-to-date class 
+As a student, I want to update my profile with my most up-to-date class
 schedule so I can get recommended sessions that match my current schedule.
-
 
 ### 2.2 Admin Features
 
@@ -155,7 +156,8 @@ later version.
 The system shall...
 
 **FR-01** — Priority 1
-Authenticate users via email/password, with Google OAuth as an option.
+Authenticate users via email/password, with Google OAuth as an option
+(via Supabase Auth).
 
 **FR-02** — Priority 1
 Allow users to create and update a profile, including enrolled courses.
@@ -191,9 +193,10 @@ Automatically archive a session after its date/time has passed.
 
 - Validate and sanitize all input on API endpoints; reject malformed
   requests with clear error responses rather than crashing.
-- Hash passwords with bcrypt; never store plaintext passwords.
-- Store secrets (DB credentials, JWT signing key, OAuth credentials) in
-  environment variables, never committed to the repo.
+- Credentials and password hashing are handled entirely by Supabase Auth;
+  the app never stores or handles raw passwords.
+- Store secrets (Supabase URL/keys, DB connection string, OAuth
+  credentials) in environment variables, never committed to the repo.
 - Serve the app over HTTPS in production.
 - Session join/leave and CRUD operations must check that the requesting
   user is authorized (e.g., only a session's creator can edit/cancel it).
@@ -215,28 +218,30 @@ Automatically archive a session after its date/time has passed.
 
 **Tech stack:**
 
-| Layer         | Technology                                   |
-| ------------- | -------------------------------------------- |
-| Frontend      | React + TypeScript (Vite)                    |
-| Styling       | Tailwind CSS                                 |
-| Backend       | Node.js + Express (TypeScript)               |
-| Database      | PostgreSQL                                   |
-| ORM           | Prisma                                       |
-| Auth          | JWT + bcrypt (Google OAuth optional)         |
-| Monorepo Tool | npm workspaces                               |
-| Linting       | ESLint (frontend + backend)                  |
-| Formatting    | Prettier                                     |
-| Hosting       | Vercel (frontend) + Railway/Render (backend) |
+| Layer         | Technology                                                              |
+| ------------- | ----------------------------------------------------------------------- |
+| Frontend      | React + TypeScript (Vite)                                               |
+| Styling       | Tailwind CSS                                                            |
+| Backend       | Node.js + Express (TypeScript)                                          |
+| Database      | PostgreSQL (hosted on Supabase)                                         |
+| Data Access   | Supabase JS client (`@supabase/supabase-js`), no ORM                    |
+| Auth          | Supabase Auth (email/password + Google OAuth)                           |
+| Monorepo Tool | npm workspaces                                                          |
+| Linting       | ESLint (frontend + backend)                                             |
+| Formatting    | Prettier                                                                |
+| Hosting       | Vercel (frontend) + Railway/Render (backend) + Supabase (database/auth) |
 
 ### 5.1 REST API Endpoints
 
 **Auth**
 
-| Method | URL                  | Description           |
-| ------ | -------------------- | --------------------- |
-| POST   | `/api/auth/register` | Create a new account  |
-| POST   | `/api/auth/login`    | Log in, returns a JWT |
-| GET    | `/api/auth/me`       | Get the current user  |
+Sign-up, login, and Google OAuth are handled client-side by the Supabase
+Auth SDK — they do not go through our API. Express only verifies the
+Supabase-issued JWT (sent as a bearer token) on protected routes.
+
+| Method | URL            | Description                                                    |
+| ------ | -------------- | -------------------------------------------------------------- |
+| GET    | `/api/auth/me` | Verify the Supabase JWT and return (or create) the app profile |
 
 **Users**
 
@@ -275,10 +280,13 @@ Automatically archive a session after its date/time has passed.
 
 ### 5.2 Database Schema
 
-PostgreSQL via Prisma ORM. Draft schema (fields, high-level):
+PostgreSQL (hosted on Supabase), queried directly via the Supabase JS
+client — no ORM. Supabase Auth owns credentials in its own `auth.users`
+table; our `User` table is a profile row keyed by that same id (no
+password field of our own). Draft schema (fields, high-level):
 
-- **User** — id, email, password_hash, name, major, year, avatar_url,
-  created_at
+- **User** — id (= Supabase auth user id), email, name, major, year,
+  avatar_url, created_at
 - **Course** — id, department, number, title, quarter/semester
 - **UserCourse** (join) — user_id, course_id
 - **Session** — id, creator_id, course_id, title, description, topic,
@@ -287,7 +295,7 @@ PostgreSQL via Prisma ORM. Draft schema (fields, high-level):
 - **SessionMember** (join) — session_id, user_id, joined_at
 - **Notification** — id, user_id, type, message, read, created_at
 
-_(UML/ER diagram: TODO — attach once the Prisma schema is finalized.)_
+_(UML/ER diagram: TODO — attach once the schema/migrations are finalized.)_
 
 ---
 

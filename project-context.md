@@ -29,7 +29,12 @@ Open questions.
 
 ## Confirmed decisions
 
-- Users authenticate via email/password, with Google OAuth as an option.
+- Users authenticate via email/password, with Google OAuth as an option,
+  handled entirely by Supabase Auth (not custom-built).
+- The database is PostgreSQL hosted on Supabase, queried directly via the
+  Supabase JS client (no ORM — Prisma was considered and dropped).
+  Express is still the sole REST API — the frontend does not talk to
+  Supabase's database directly.
 - A user's enrolled courses are the primary filter used for matching.
 - A session has: course, topic, date/time, location (or "virtual"), and
   a max group size.
@@ -37,9 +42,8 @@ Open questions.
   with one click.
 - Only a session's creator can edit, cancel, or remove members from it.
 - A session archives automatically once its date/time has passed.
-- Passwords are hashed with bcrypt; secrets (DB credentials, JWT signing
-  key, OAuth credentials) live in environment variables, never in the
-  repo.
+- Secrets (Supabase URL/keys, DB connection string, OAuth credentials)
+  live in environment variables, never in the repo.
 
 ## Constraints
 
