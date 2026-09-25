@@ -102,43 +102,43 @@ so that [Value/Benefit]."
 
 ### 2.1 User Features (The "Shall" Statements)
 
-**US-01** — Priority 1
+**Max US-01** — Priority 1
 As a student, I want to sign up and log in (email/password or Google OAuth)
 so that I can access my account.
 
-**US-02** — Priority 1
+**Max US-02** — Priority 1
 As a student, I want to create a profile and tag the courses I'm enrolled in
 so that I can be matched with relevant study sessions.
 
-**US-03** — Priority 1
+**Max US-03** — Priority 1
 As a student, I want to create a study session (course, topic, time,
 location, max size) so that others can find and join it.
 
-**US-04** — Priority 2
+**Ethan US-04** — Priority 2
 As a student, I want to browse and filter sessions by course, date, and
 location so that I can find a compatible study group.
 
-**US-05** — Priority 2
+**Ethan US-05** — Priority 2
 As a student, I want to join an open session with one click so that I don't
 have to coordinate manually.
 
-**US-06** — Priority 3
+**Ethan US-06** — Priority 3
 As a student, I want to search sessions by keyword/topic so that I can find
 help on a specific subject.
 
-**US-07** — Priority 3
+**Emi US-07** — Priority 3
 As a student, I want to receive notifications when someone joins my session
 or a new session is posted for one of my courses so that I stay informed.
 
-**US-08** — Priority 2
+**Emi US-08** — Priority 2
 As a session creator, I want to edit, cancel, or remove members from my
 session so that I can manage my study group.
 
-**US-09** - Priority 3
+**Emi US-09** - Priority 3
 As a member of a study session, I want to message other members of that
 session so I can communicate and coordinate further with them.
 
-**US-10** - Priority 3
+**Rocio US-10** - Priority 3
 As a student, I want to update my profile with my most up-to-date class
 schedule so I can get recommended sessions that match my current schedule.
 
