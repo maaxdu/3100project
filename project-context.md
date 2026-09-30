@@ -6,6 +6,13 @@ A web application that helps college students find and organize study
 groups. Students post their availability, courses, and topics they want
 to study, and the platform matches them with compatible peers.
 
+
+## Two Quality Attributes to Focus on
+
+- Useability
+- Reliability
+
+
 ## Users
 
 - Students: create a profile, tag enrolled courses, browse/search
