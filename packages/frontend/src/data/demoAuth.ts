@@ -1,4 +1,5 @@
 import { createCourse } from "./courses";
+import { savePublicProfile } from "./publicProfiles";
 import type { Course } from "./courses";
 
 export type DemoProfile = {
@@ -90,6 +91,7 @@ export function saveDemoProfile(profile: DemoProfile) {
       courses: profile.courses,
     }),
   );
+  savePublicProfile(profile);
 }
 
 export function signUpDemo(

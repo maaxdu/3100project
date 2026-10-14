@@ -258,6 +258,7 @@ legend,
   border-color: var(--navy);
 }
 .card-cover {
+  width: 100%;
   background: #d3e4f6;
   border-radius: 10px;
   aspect-ratio: 1.95;
@@ -266,7 +267,7 @@ legend,
   align-items: center;
   justify-content: center;
   position: relative;
-  min-height: 120px;
+  min-height: 140px;
 }
 .card-course {
   font-size: 23px;
@@ -386,20 +387,13 @@ legend,
   margin-bottom: 28px;
 }
 .members {
-  list-style: none;
-  padding: 0;
+  list-style: disc;
+  padding-left: 20px;
   margin: 0 0 32px;
 }
 .members li {
-  display: flex;
-  align-items: center;
-  gap: 10px;
   margin-bottom: 10px;
   font-size: 13px;
-}
-.members .avatar {
-  width: 24px;
-  height: 24px;
 }
 .actions {
   display: flex;
@@ -773,4 +767,43 @@ textarea {
 }
 .chat-own span {
   color: white;
+}
+
+.attendee-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: #e5eff9;
+  color: var(--navy);
+  text-align: left;
+}
+.attendee-name:hover {
+  background: #d3e4f6;
+}
+.attendee-name svg {
+  flex-shrink: 0;
+}
+.profile-close-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 16px;
+}
+.attendee-profile {
+  margin: auto;
+  width: min(480px, calc(100vw - 32px));
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
+  color: var(--navy);
+}
+.attendee-profile::backdrop {
+  background: #253f6580;
+}
+.attendee-facts dt {
+  width: 80px;
+}
+.attendee-facts dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }

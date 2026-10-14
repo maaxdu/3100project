@@ -1,48 +1,37 @@
-import { useState } from "react";
 import SessionFilters from "../components/SessionFilters";
 import SessionGrid from "../components/SessionGrid";
 import { getSessions } from "../data/localSessions";
 import type { Course } from "../data/courses";
 import { filterSessions } from "../utils/filterSessions";
-import type { DateFilter, FormatFilter } from "../utils/filterSessions";
+import { defaultBrowseFilters } from "../data/browsePreferences";
+import type { BrowseFilters } from "../data/browsePreferences";
 
 export default function BrowseSessions({
-  searchQuery,
-  onClearSearch,
+  filters,
+  onFiltersChange,
   courses,
 }: {
-  searchQuery: string;
-  onClearSearch: () => void;
+  filters: BrowseFilters;
+  onFiltersChange: (filters: BrowseFilters) => void;
   courses: Course[];
 }) {
-  const [courseIds, setCourseIds] = useState(() =>
-    courses.map((course) => course.id),
-  );
-  const [when, setWhen] = useState<DateFilter>("week");
-  const [format, setFormat] = useState<FormatFilter>("both");
-  const matchingSessions = filterSessions(getSessions(), courses, {
-    searchQuery,
-    courseIds,
-    when,
-    format,
-  });
+  const { courseIds, when, format } = filters;
+  const matchingSessions = filterSessions(getSessions(), courses, filters);
   const courseCount = new Set(
     matchingSessions.map((session) => session.courseId),
   ).size;
 
   function toggleCourse(id: string) {
-    setCourseIds((selected) =>
-      selected.includes(id)
-        ? selected.filter((courseId) => courseId !== id)
-        : [...selected, id],
-    );
+    onFiltersChange({
+      ...filters,
+      courseIds: courseIds.includes(id)
+        ? courseIds.filter((courseId) => courseId !== id)
+        : [...courseIds, id],
+    });
   }
 
   function clearFilters() {
-    setCourseIds(courses.map((course) => course.id));
-    setWhen("week");
-    setFormat("both");
-    onClearSearch();
+    onFiltersChange(defaultBrowseFilters(courses));
   }
 
   return (
@@ -52,9 +41,9 @@ export default function BrowseSessions({
         selectedCourseIds={courseIds}
         onToggleCourse={toggleCourse}
         when={when}
-        onWhenChange={setWhen}
+        onWhenChange={(when) => onFiltersChange({ ...filters, when })}
         format={format}
-        onFormatChange={setFormat}
+        onFormatChange={(format) => onFiltersChange({ ...filters, format })}
         onClear={clearFilters}
       />
       <section className="feed">

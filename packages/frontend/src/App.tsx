@@ -8,10 +8,19 @@ import Login from "./pages/Login";
 import SignUp from "./pages/SignUp";
 import Profile from "./pages/Profile";
 import { getDemoProfile } from "./data/demoAuth";
+import { readBrowseFilters, saveBrowseFilters } from "./data/browsePreferences";
+import type { BrowseFilters } from "./data/browsePreferences";
 
 export default function App() {
-  const [searchQuery, setSearchQuery] = useState("");
   const [profile, setProfile] = useState(getDemoProfile);
+  const [filters, setFilters] = useState(() =>
+    readBrowseFilters(profile?.courses ?? [], profile?.email),
+  );
+
+  function updateFilters(next: BrowseFilters) {
+    saveBrowseFilters(next, profile?.email);
+    setFilters(next);
+  }
   const path = window.location.pathname.replace(/\/+$/, "") || "/";
   const isBrowsePage = path === "/" || path === "/sessions";
   const detail = path.match(/^\/sessions\/([^/]+)$/);
@@ -19,8 +28,8 @@ export default function App() {
   if (isBrowsePage)
     page = (
       <BrowseSessions
-        searchQuery={searchQuery}
-        onClearSearch={() => setSearchQuery("")}
+        filters={filters}
+        onFiltersChange={updateFilters}
         courses={profile?.courses ?? []}
       />
     );
@@ -43,7 +52,11 @@ export default function App() {
       profile={profile}
       search={
         isBrowsePage
-          ? { value: searchQuery, onChange: setSearchQuery }
+          ? {
+              value: filters.searchQuery,
+              onChange: (searchQuery) =>
+                updateFilters({ ...filters, searchQuery }),
+            }
           : undefined
       }
     >

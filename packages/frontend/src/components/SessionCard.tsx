@@ -1,4 +1,5 @@
 import type { Session } from "../data/sessions";
+import { formatSessionDate } from "../utils/formatSessionDate";
 
 export default function SessionCard({ session }: { session: Session }) {
   return (
@@ -10,11 +11,16 @@ export default function SessionCard({ session }: { session: Session }) {
         <span className="card-course">{session.course}</span>
         <div className="card-badges">
           <span className="badge">{session.format}</span>
-          <span className="badge badge-navy">{session.time}</span>
+          <time
+            className="badge badge-navy"
+            dateTime={session.startsAt}
+            title={formatSessionDate(session.startsAt)}
+          >
+            {formatSessionDate(session.startsAt, true)}
+          </time>
         </div>
       </div>
       <div className="card-info">
-        <span className="avatar" aria-hidden="true" />
         <div>
           <h2>{session.topic}</h2>
           <p>

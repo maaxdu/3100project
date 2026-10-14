@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import { formatSessionDate } from "../utils/formatSessionDate";
 import type { FormEvent } from "react";
 import type { DemoProfile } from "../data/demoAuth";
+import { getPublicProfile, toPublicProfile } from "../data/publicProfiles";
+import type { PublicProfile } from "../data/publicProfiles";
+import AttendeeProfile from "../components/AttendeeProfile";
+import type { SessionMember } from "../data/localSessions";
 import {
   getSessions,
   getSessionMembers,
@@ -10,6 +15,23 @@ import {
   leaveSession,
   sendChatMessage,
 } from "../data/localSessions";
+
+function ProfileLinkIcon() {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="8" r="3.5" />
+      <path d="M5 21v-2a7 7 0 0 1 14 0v2" />
+    </svg>
+  );
+}
 
 function readState(id: string) {
   const session = getSessions().find((item) => item.id === id);
@@ -28,6 +50,10 @@ export default function SessionDetails({
   profile: DemoProfile | null;
 }) {
   const [state, setState] = useState(() => readState(id));
+  const [selectedProfile, setSelectedProfile] = useState<{
+    profile: PublicProfile;
+    host?: boolean;
+  } | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -52,6 +78,24 @@ export default function SessionDetails({
     session?.creatorEmail?.toLowerCase() === profile.email.toLowerCase();
   const started =
     !!session && new Date(session.startsAt).getTime() <= Date.now();
+
+  function viewProfile(member: SessionMember) {
+    const isSelf =
+      !!profile && member.email?.toLowerCase() === profile.email.toLowerCase();
+    const publicProfile = isSelf
+      ? toPublicProfile(profile)
+      : getPublicProfile(member.email);
+    setSelectedProfile({
+      profile: publicProfile ?? {
+        name: member.name,
+        pronouns: "",
+        year: "",
+        major: "",
+        courses: [],
+      },
+      host: member.host,
+    });
+  }
 
   async function act(action: "join" | "leave" | "send") {
     if (busyRef.current) return;
@@ -117,7 +161,11 @@ export default function SessionDetails({
           <dl className="session-facts">
             <div>
               <dt>When</dt>
-              <dd>{session.date}</dd>
+              <dd>
+                <time dateTime={session.startsAt}>
+                  {formatSessionDate(session.startsAt)}
+                </time>
+              </dd>
             </div>
             <div>
               <dt>Where</dt>
@@ -125,7 +173,17 @@ export default function SessionDetails({
             </div>
             <div>
               <dt>Host</dt>
-              <dd>{session.host}</dd>
+              <dd>
+                <button
+                  className="attendee-name"
+                  type="button"
+                  aria-label={`View ${session.host}'s profile`}
+                  onClick={() => viewProfile(members[0])}
+                >
+                  {session.host}
+                  <ProfileLinkIcon />
+                </button>
+              </dd>
             </div>
           </dl>
           <p className="description">
@@ -135,11 +193,19 @@ export default function SessionDetails({
           <h2 className="eyebrow">
             Going · {session.going} of {session.capacity}
           </h2>
+          <p className="muted small">Select a name to view their profile.</p>
           <ul className="members">
             {members.map((member) => (
               <li key={member.id}>
-                <span className="avatar" aria-hidden="true" />
-                {member.name}
+                <button
+                  className="attendee-name"
+                  type="button"
+                  aria-label={`View ${member.name}'s profile`}
+                  onClick={() => viewProfile(member)}
+                >
+                  {member.name}
+                  <ProfileLinkIcon />
+                </button>
                 {member.host ? " (host)" : ""}
                 {member.email?.toLowerCase() === profile?.email.toLowerCase()
                   ? " · You"
@@ -252,6 +318,13 @@ export default function SessionDetails({
           )}
         </section>
       </div>
+      {selectedProfile && (
+        <AttendeeProfile
+          profile={selectedProfile.profile}
+          host={selectedProfile.host}
+          onClose={() => setSelectedProfile(null)}
+        />
+      )}
     </section>
   );
 }

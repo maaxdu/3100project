@@ -1,6 +1,7 @@
 import { sessions } from "./sessions";
 import type { Session } from "./sessions";
 import { getDemoProfile } from "./demoAuth";
+import { savePublicProfile } from "./publicProfiles";
 
 const storageKey = "studysync.demo-sessions";
 
@@ -152,6 +153,8 @@ export function buildSession(draft: SessionDraft, now = new Date()): Session {
 
 export function postSession(draft: SessionDraft): Session {
   const session = buildSession(draft);
+  const profile = getDemoProfile();
+  if (profile) savePublicProfile(profile);
   try {
     localStorage.setItem(
       storageKey,
@@ -266,6 +269,7 @@ async function updateActivity(
     if (!session) throw new Error("Session not found.");
     const data = readActivity();
     const activity = data[id] ?? { members: [], messages: [] };
+    if (action === "join") savePublicProfile(profile);
     const email = profile.email.toLowerCase();
     const host = session.creatorEmail?.toLowerCase() === email;
     const joined = activity.members.some(
