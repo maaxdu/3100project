@@ -1,23 +1,66 @@
-import { useEffect } from "react";
-import { supabase } from "./supabaseClient"; // Make sure this path points to your client file
+import { useState } from "react";
+import AppLayout from "./components/AppLayout";
+import BrowseSessions from "./pages/BrowseSessions";
+import SessionDetails from "./pages/SessionDetails";
+import CreateSession from "./pages/CreateSession";
+import MySessions from "./pages/MySessions";
+import Login from "./pages/Login";
+import SignUp from "./pages/SignUp";
+import Profile from "./pages/Profile";
+import { getDemoProfile } from "./data/demoAuth";
+import { readBrowseFilters, saveBrowseFilters } from "./data/browsePreferences";
+import type { BrowseFilters } from "./data/browsePreferences";
 
-function App() {
-  useEffect(() => {
-    async function checkConnection() {
-      console.log("Testing Supabase connection...");
-      const { data, error } = await supabase.auth.getSession();
+export default function App() {
+  const [profile, setProfile] = useState(getDemoProfile);
+  const [filters, setFilters] = useState(() =>
+    readBrowseFilters(profile?.courses ?? [], profile?.email),
+  );
 
-      if (error) {
-        console.error("❌ Supabase error:", error.message);
-      } else {
-        console.log("✅ Supabase Connected. Session data:", data);
+  function updateFilters(next: BrowseFilters) {
+    saveBrowseFilters(next, profile?.email);
+    setFilters(next);
+  }
+  const path = window.location.pathname.replace(/\/+$/, "") || "/";
+  const isBrowsePage = path === "/" || path === "/sessions";
+  const detail = path.match(/^\/sessions\/([^/]+)$/);
+  let page;
+  if (isBrowsePage)
+    page = (
+      <BrowseSessions
+        filters={filters}
+        onFiltersChange={updateFilters}
+        courses={profile?.courses ?? []}
+      />
+    );
+  else if (path === "/sessions/new") page = <CreateSession profile={profile} />;
+  else if (detail) page = <SessionDetails id={detail[1]} profile={profile} />;
+  else if (path === "/my-sessions") page = <MySessions profile={profile} />;
+  else if (path === "/login") page = <Login />;
+  else if (path === "/signup") page = <SignUp />;
+  else if (path === "/profile")
+    page = <Profile profile={profile} onProfileChange={setProfile} />;
+  else
+    page = (
+      <section className="page">
+        <h1>Page not found</h1>
+        <a href="/sessions">Back to sessions</a>
+      </section>
+    );
+  return (
+    <AppLayout
+      profile={profile}
+      search={
+        isBrowsePage
+          ? {
+              value: filters.searchQuery,
+              onChange: (searchQuery) =>
+                updateFilters({ ...filters, searchQuery }),
+            }
+          : undefined
       }
-    }
-
-    checkConnection();
-  }, []);
-
-  return <h1>StudySync</h1>;
+    >
+      {page}
+    </AppLayout>
+  );
 }
-
-export default App;
