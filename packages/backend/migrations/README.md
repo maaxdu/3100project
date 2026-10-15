@@ -1,6 +1,6 @@
 # Step 3: study-session creation
 
-The creation migration has been applied to Supabase. The separate membership migration below still requires application in the SQL editor. The server does not run migrations automatically.
+The creation and membership migrations have been applied to Supabase. The server does not run migrations automatically.
 
 The original missing `session.startsAt` column caused PostgreSQL `42703`. The creation migration resolves it. The course, host, member-count, and public member-profile relation queries validated successfully with zero-row reads.
 
@@ -97,4 +97,13 @@ After the creation migration, review and apply [20261014_session_membership.sql]
 
 `POST /api/sessions/:id/membership` requires Auth and accepts only `{ "action": "join" }` or `{ "action": "leave" }`. Express supplies the verified `res.locals.userId`; identity overrides are rejected. The function locks the session row before checking capacity and changing membership. New joins require a public profile, a future scheduled session with open/full status, and available space. A host cannot leave. Duplicate joins/leaves are idempotent. Membership and open/full status updates share one transaction; a failure rolls back the write. Closed/archived/past sessions are never reopened.
 
-Success returns `{ joined, memberCount, status }`. Errors include 403 for a host leaving, 404 for a missing session, 409 for full/unavailable sessions or missing profile, and 503 with `MEMBERSHIP_SCHEMA_MISSING` when the new function is absent. No raw database errors are exposed. `updateSessionMembership` sends only the action; the details page refetches after success. Calendar and real messaging are outside this step.
+Success returns `{ joined, memberCount, status }`. Errors include 403 for a host leaving, 404 for a missing session, 409 for full/unavailable sessions or missing profile, and 503 with `MEMBERSHIP_SCHEMA_MISSING` when the new function is absent. No raw database errors are exposed. `updateSessionMembership` sends only the action; the details page refetches after success. Calendar remains a placeholder; messaging endpoints are described below.
+
+## Session messages
+
+No additional migration is required for chat: the existing `message` table and `senderID` relationship were verified with schema metadata and a zero-row query.
+
+- `GET /api/sessions/:id/messages` returns the session history ordered by `sentAt`, then `id`, paging through the database row limit. Each message contains `id`, `sessionID`, `senderID`, `content`, `sentAt`, and `sender: { id, name }`; emails are excluded. Nullable legacy content, timestamps, and sender relations are preserved. Responses use `Cache-Control: no-store`.
+- `POST /api/sessions/:id/messages` accepts only `{ "content": "Your message" }`. It rejects blank content and client-supplied identity/timestamp fields. Express sets `senderID` from the validated Auth user, `sessionID` from the validated route UUID, and `sentAt` to server UTC time; the database generates `id`. Success returns HTTP 201 and the saved message with its sender name.
+
+Both endpoints use `requireAuth` and explicitly verify a matching `sessionMember(sessionID, userID)` row before accessing messages through the service-role client. Nonmembers receive 403; invalid IDs/body receive 400; changed foreign keys return 409; database failures return safe 500 messages. The frontend refreshes through Express every five seconds while chat is mounted. No new grants, RLS policies, or Realtime publication changes are introduced.

@@ -5,6 +5,7 @@ import type { SessionPerson, StudySessionDetails } from "../api/sessions";
 import { formatSessionDate } from "../utils/formatSessionDate";
 import type { PublicProfile } from "../data/publicProfiles";
 import AttendeeProfile from "../components/AttendeeProfile";
+import SessionChat from "../components/SessionChat";
 
 function ProfileLinkIcon() {
   return (
@@ -369,25 +370,13 @@ export default function SessionDetails({
             </>
           )}
         </div>
-        <section className="chat-panel" aria-label="Group chat">
-          <div className="page-heading">
-            <h2>Group chat</h2>
-            <span className="muted small">{members.length} members</span>
-          </div>
-          <div className="chat-messages">
-            <p className="muted">Group chat is not available yet.</p>
-          </div>
-          <div className="chat-compose">
-            <input
-              placeholder="Type a message…"
-              aria-label="Message"
-              disabled
-            />
-            <button className="button" disabled>
-              Send
-            </button>
-          </div>
-        </section>
+        <SessionChat
+          key={`${id}/${userId}/${joined}`}
+          sessionID={id}
+          auth={auth.session}
+          isMember={joined}
+          memberCount={members.length}
+        />
       </div>
       {selectedProfile && (
         <AttendeeProfile
