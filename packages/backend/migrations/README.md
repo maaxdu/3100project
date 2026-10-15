@@ -1,8 +1,8 @@
 # Step 3: study-session creation
 
-The SQL is prepared for review and has not been applied to Supabase. The server does not run migrations automatically.
+The creation migration has been applied to Supabase. The separate membership migration below still requires application in the SQL editor. The server does not run migrations automatically.
 
-A read-only check of the live schema confirmed that `session.startsAt` and `create_study_session` are absent. The other course, host, member-count, and profile field/relation queries validated successfully with zero rows. This is why the original session read returned PostgreSQL `42703`; the problem is not the Auth user ID or the course joins.
+The original missing `session.startsAt` column caused PostgreSQL `42703`. The creation migration resolves it. The course, host, member-count, and public member-profile relation queries validated successfully with zero-row reads.
 
 Review [20261014_create_study_sessions.sql](./20261014_create_study_sessions.sql), then run it in the Supabase SQL editor when approved. It adds nullable `session.startsAt` and the service-role-only `create_study_session` function. Existing sessions retain `NULL` dates; backfill those separately when their actual scheduled dates are known.
 
@@ -65,7 +65,7 @@ Session creation is wired to the existing frontend form using real enrolled-cour
 
 `GET /api/sessions` uses the same `requireAuth` token validation. It returns an array ordered by `startsAt`, with unscheduled legacy rows last. Each row contains `id`, `courseID`, `title`, `topic`, `startsAt`, `isVirtual`, `maxSize`, `course: { id, department, number }`, `host: { name }`, and `members: [{ count }]`. Nullable legacy columns and missing course/host relations remain nullable. Emails and individual member IDs are not selected. Errors return generic messages, and responses use `Cache-Control: no-store`.
 
-`fetchStudySessions(authSession, signal?)` validates the read response and supports cancellation. Browse Sessions calls it using the Supabase Auth session established by login/signup. Details and membership/chat remain local demo features. Successful creation returns to Browse until real details are wired. An absent `startsAt` column or creation function returns a safe HTTP 503 with `code: SESSION_SCHEMA_MISSING`; frontend read/create helpers show an actionable migration message instead of a generic fetch failure.
+`fetchStudySessions(authSession, signal?)` validates the read response and supports cancellation. Browse Sessions calls it using the Supabase Auth session established by login/signup. Details and membership use the real endpoints described below. Successful creation returns to Browse. An absent `startsAt` column or creation function returns a safe HTTP 503 with `code: SESSION_SCHEMA_MISSING`; frontend read/create helpers show an actionable migration message instead of a generic fetch failure.
 
 ## Checks
 
@@ -88,3 +88,13 @@ node packages/backend/scripts/check-session-schema.mjs
 ```
 
 It reads OpenAPI schema metadata, checks the required columns/function, and validates the relationship queries with `limit=0` when the schema is ready. It never applies SQL, retrieves student records, or prints credentials. Exit code 1 means configuration/schema readiness failed; the known missing migration is reported explicitly.
+
+## Session details and membership
+
+`GET /api/sessions/:id` requires Auth and a valid session UUID. It queries only that ID and returns the session fields, course `{ id, department, number }`, host `{ id, name, year, major, pronouns }`, and members `{ userID, joinedAt, profile: { id, name, year, major, pronouns } }`. Emails are excluded. It returns 404 for an absent record, 400 for an invalid UUID, and a safe 500 for database errors, with `Cache-Control: no-store`. The frontend `fetchStudySession` helper validates identities and nullable legacy values.
+
+After the creation migration, review and apply [20261014_session_membership.sql](./20261014_session_membership.sql) in the Supabase SQL editor. It defines `set_study_session_membership(uuid, uuid, text)` without changing existing records, Auth, RLS, or table grants. Only `service_role` can execute it.
+
+`POST /api/sessions/:id/membership` requires Auth and accepts only `{ "action": "join" }` or `{ "action": "leave" }`. Express supplies the verified `res.locals.userId`; identity overrides are rejected. The function locks the session row before checking capacity and changing membership. New joins require a public profile, a future scheduled session with open/full status, and available space. A host cannot leave. Duplicate joins/leaves are idempotent. Membership and open/full status updates share one transaction; a failure rolls back the write. Closed/archived/past sessions are never reopened.
+
+Success returns `{ joined, memberCount, status }`. Errors include 403 for a host leaving, 404 for a missing session, 409 for full/unavailable sessions or missing profile, and 503 with `MEMBERSHIP_SCHEMA_MISSING` when the new function is absent. No raw database errors are exposed. `updateSessionMembership` sends only the action; the details page refetches after success. Calendar and real messaging are outside this step.

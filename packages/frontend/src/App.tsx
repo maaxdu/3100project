@@ -7,7 +7,6 @@ import MySessions from "./pages/MySessions";
 import Login from "./pages/Login";
 import SignUp from "./pages/SignUp";
 import Profile from "./pages/Profile";
-import { getDemoProfile } from "./data/demoAuth";
 import { readBrowseFilters, saveBrowseFilters } from "./data/browsePreferences";
 import type { BrowseFilters } from "./data/browsePreferences";
 import useAuthSession from "./hooks/useAuthSession";
@@ -20,7 +19,6 @@ export default function App() {
   const auth = useAuthSession();
   const authUserId = auth.session?.user.id;
   const enrollment = useEnrolledCourses(isBrowsePage ? auth.session : null);
-  const [profile] = useState(getDemoProfile);
   const userProfile = useUserProfile(auth.session);
   const [filters, setFilters] = useState(() => readBrowseFilters([]));
   useEffect(() => {
@@ -60,8 +58,16 @@ export default function App() {
         />
       );
   else if (path === "/sessions/new") page = <CreateSession />;
-  else if (detail) page = <SessionDetails id={detail[1]} profile={profile} />;
-  else if (path === "/my-sessions") page = <MySessions profile={profile} />;
+  else if (detail)
+    page = (
+      <SessionDetails
+        key={`${authUserId ?? "guest"}/${detail[1]}`}
+        id={detail[1]}
+        auth={auth}
+      />
+    );
+  else if (path === "/my-sessions")
+    page = <MySessions key={authUserId ?? "guest"} auth={auth} />;
   else if (path === "/login") page = <Login />;
   else if (path === "/signup") page = <SignUp />;
   else if (path === "/profile")
