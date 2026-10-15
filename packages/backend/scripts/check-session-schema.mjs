@@ -1,0 +1,101 @@
+// Read-only deployment check: inspect metadata and query zero rows, never student records.
+import { readFileSync } from "node:fs";
+import dotenv from "dotenv";
+
+async function check() {
+  const env = dotenv.parse(readFileSync(new URL("../.env", import.meta.url)));
+  const base = new URL(env.SUPABASE_URL);
+  if (
+    base.protocol !== "https:" ||
+    !base.hostname.endsWith(".supabase.co") ||
+    !env.SUPABASE_SERVICE_ROLE_KEY
+  )
+    throw new Error("Check the backend Supabase environment configuration.");
+  const headers = {
+    apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+    Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+  };
+  const response = await fetch(new URL("/rest/v1/", base), {
+    headers: { ...headers, Accept: "application/openapi+json" },
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!response.ok)
+    throw new Error(
+      `Schema metadata is unavailable (HTTP ${response.status}).`,
+    );
+  const schema = await response.json();
+  let ready = true;
+  for (const [table, columns] of Object.entries({
+    user: ["id", "name", "email", "year", "avatarUrl", "major", "pronouns"],
+    course: ["id", "department", "number"],
+    userCourse: ["userID", "courseID"],
+    session: [
+      "id",
+      "creatorID",
+      "courseID",
+      "title",
+      "topic",
+      "description",
+      "location",
+      "startsAt",
+      "isVirtual",
+      "maxSize",
+      "status",
+      "createdAt",
+    ],
+    sessionMember: ["sessionID", "userID"],
+  })) {
+    const missing = columns.filter(
+      (column) => !schema.definitions?.[table]?.properties?.[column],
+    );
+    if (missing.length) {
+      ready = false;
+      console.log(`Missing ${table} column(s): ${missing.join(", ")}`);
+    }
+  }
+  if (!schema.paths?.["/rpc/create_study_session"]) {
+    ready = false;
+    console.log("Missing function: create_study_session");
+  }
+  if (!ready) {
+    console.log(
+      "Apply packages/backend/migrations/20261014_create_study_sessions.sql in the Supabase SQL editor, then rerun this check. No changes were made.",
+    );
+    process.exitCode = 1;
+    return;
+  }
+  for (const [table, select] of [
+    [
+      "session",
+      "id,courseID,title,topic,startsAt,isVirtual,maxSize,course:courseID(id,department,number),host:creatorID(name),members:sessionMember(count)",
+    ],
+    ["userCourse", "course:courseID(id,department,number)"],
+  ]) {
+    const url = new URL(`/rest/v1/${table}`, base);
+    url.searchParams.set("select", select);
+    url.searchParams.set("limit", "0");
+    const result = await fetch(url, {
+      headers,
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!result.ok)
+      throw new Error(
+        `The ${table} relation query failed (HTTP ${result.status}).`,
+      );
+    console.log(`Verified ${table} field/relation query with zero rows.`);
+  }
+  console.log(
+    "Session schema is ready. No database records were read or changed.",
+  );
+}
+
+check().catch((error) => {
+  // Network exceptions can contain URLs; do not print credentials or remote response bodies.
+  console.error(
+    error instanceof Error &&
+      !["TypeError", "TimeoutError"].includes(error.name)
+      ? error.message
+      : "Schema check could not reach Supabase. Check connectivity and configuration.",
+  );
+  process.exitCode = 1;
+});

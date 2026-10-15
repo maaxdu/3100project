@@ -4,15 +4,17 @@ import { subjects } from "../data/subjects";
 import type { Subject } from "../data/subjects";
 
 function subjectLabel(subject: Subject) {
-  return `${subject.name} (${subject.code})${subject.campus ? ` · ${subject.campus}` : ""}`;
+  return `${subject.name === subject.code ? subject.code : `${subject.name} (${subject.code})`}${subject.campus ? ` · ${subject.campus}` : ""}`;
 }
 
 export default function SubjectSelect({
   value,
   onChange,
+  options = subjects,
 }: {
   value: string;
   onChange: (value: string) => void;
+  options?: Subject[];
 }) {
   const id = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -20,8 +22,8 @@ export default function SubjectSelect({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
-  const selected = subjects.find((subject) => subject.code === value);
-  const matches = subjects.filter((subject) =>
+  const selected = options.find((subject) => subject.code === value);
+  const matches = options.filter((subject) =>
     subjectLabel(subject).toLowerCase().includes(query.trim().toLowerCase()),
   );
 
@@ -44,7 +46,9 @@ export default function SubjectSelect({
       if (!open) {
         setOpen(true);
         setQuery("");
-        setActiveIndex(event.key === "ArrowDown" ? 0 : subjects.length - 1);
+        setActiveIndex(
+          event.key === "ArrowDown" ? 0 : Math.max(0, options.length - 1),
+        );
       } else {
         setActiveIndex((index) =>
           matches.length === 0

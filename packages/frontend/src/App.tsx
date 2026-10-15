@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import AppLayout from "./components/AppLayout";
 import BrowseSessions from "./pages/BrowseSessions";
 import SessionDetails from "./pages/SessionDetails";
@@ -10,36 +10,68 @@ import Profile from "./pages/Profile";
 import { getDemoProfile } from "./data/demoAuth";
 import { readBrowseFilters, saveBrowseFilters } from "./data/browsePreferences";
 import type { BrowseFilters } from "./data/browsePreferences";
+import useAuthSession from "./hooks/useAuthSession";
+import useEnrolledCourses from "./hooks/useEnrolledCourses";
+import useUserProfile from "./hooks/useUserProfile";
 
 export default function App() {
-  const [profile, setProfile] = useState(getDemoProfile);
-  const [filters, setFilters] = useState(() =>
-    readBrowseFilters(profile?.courses ?? [], profile?.email),
-  );
-
-  function updateFilters(next: BrowseFilters) {
-    saveBrowseFilters(next, profile?.email);
-    setFilters(next);
-  }
   const path = window.location.pathname.replace(/\/+$/, "") || "/";
   const isBrowsePage = path === "/" || path === "/sessions";
+  const auth = useAuthSession();
+  const authUserId = auth.session?.user.id;
+  const enrollment = useEnrolledCourses(isBrowsePage ? auth.session : null);
+  const [profile] = useState(getDemoProfile);
+  const userProfile = useUserProfile(auth.session);
+  const [filters, setFilters] = useState(() => readBrowseFilters([]));
+  useEffect(() => {
+    if (!isBrowsePage || !authUserId || enrollment.loading || enrollment.error)
+      return;
+    setFilters(readBrowseFilters(enrollment.courses, authUserId));
+  }, [
+    isBrowsePage,
+    authUserId,
+    enrollment.courses,
+    enrollment.loading,
+    enrollment.error,
+  ]);
+
+  function updateFilters(next: BrowseFilters) {
+    saveBrowseFilters(next, auth.session?.user.id);
+    setFilters(next);
+  }
   const detail = path.match(/^\/sessions\/([^/]+)$/);
   let page;
   if (isBrowsePage)
-    page = (
-      <BrowseSessions
-        filters={filters}
-        onFiltersChange={updateFilters}
-        courses={profile?.courses ?? []}
-      />
-    );
-  else if (path === "/sessions/new") page = <CreateSession profile={profile} />;
+    page =
+      auth.loading || (auth.session && enrollment.loading) ? (
+        <section className="page">
+          <p role="status">Loading sessions and courses…</p>
+        </section>
+      ) : auth.session && enrollment.error ? (
+        <section className="page">
+          <p role="alert">{enrollment.error}</p>
+          <a href="/sessions">Try again</a>
+        </section>
+      ) : (
+        <BrowseSessions
+          filters={filters}
+          onFiltersChange={updateFilters}
+          courses={enrollment.courses}
+        />
+      );
+  else if (path === "/sessions/new") page = <CreateSession />;
   else if (detail) page = <SessionDetails id={detail[1]} profile={profile} />;
   else if (path === "/my-sessions") page = <MySessions profile={profile} />;
   else if (path === "/login") page = <Login />;
   else if (path === "/signup") page = <SignUp />;
   else if (path === "/profile")
-    page = <Profile profile={profile} onProfileChange={setProfile} />;
+    page = (
+      <Profile
+        key={authUserId ?? "signed-out"}
+        auth={auth}
+        data={userProfile}
+      />
+    );
   else
     page = (
       <section className="page">
@@ -49,7 +81,16 @@ export default function App() {
     );
   return (
     <AppLayout
-      profile={profile}
+      profile={
+        auth.session
+          ? {
+              firstName:
+                userProfile.profile?.name ||
+                auth.session.user.email ||
+                "Student",
+            }
+          : null
+      }
       search={
         isBrowsePage
           ? {

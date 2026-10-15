@@ -1,11 +1,11 @@
 import type { Course } from "../data/courses";
-import type { Session } from "../data/sessions";
+import type { SessionSummary } from "../types/sessionSummary";
 
 export type DateFilter = "today" | "week" | "any";
-export type FormatFilter = "both" | Session["format"];
+export type FormatFilter = "both" | Exclude<SessionSummary["format"], null>;
 
-export function filterSessions(
-  sessions: Session[],
+export function filterSessions<T extends SessionSummary>(
+  sessions: T[],
   enrolledCourses: Course[],
   filters: {
     searchQuery: string;
@@ -31,12 +31,17 @@ export function filterSessions(
 
   return sessions.filter((session) => {
     const course = coursesById.get(session.courseId);
-    const matchesSearch = [session.course, course?.code, session.topic].some(
-      (text) => text?.toLowerCase().includes(query),
-    );
+    const matchesSearch = [
+      session.course,
+      course?.code,
+      session.topic,
+      session.searchTopic,
+    ].some((text) => text?.toLowerCase().includes(query));
     const matchesCourse =
       selectedIds.size === 0 || selectedIds.has(session.courseId);
-    const startsAt = new Date(session.startsAt).getTime();
+    const startsAt = session.startsAt
+      ? new Date(session.startsAt).getTime()
+      : NaN;
     const matchesDate =
       filters.when === "today"
         ? startsAt >= dayStart.getTime() && startsAt < dayEnd.getTime()
