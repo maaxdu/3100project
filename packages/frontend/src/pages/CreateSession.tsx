@@ -1,15 +1,16 @@
 import { useRef, useState } from "react";
 import SessionTimePicker from "../components/SessionTimePicker";
 import type { FormEvent } from "react";
-import type { DemoProfile } from "../data/demoAuth";
-import { postSession } from "../data/localSessions";
 import type { SessionDraft } from "../data/localSessions";
+import { createStudySession } from "../api/sessions";
+import { buildSessionInput } from "../utils/sessionInput";
+import useAuthSession from "../hooks/useAuthSession";
+import useEnrolledCourses from "../hooks/useEnrolledCourses";
 
-export default function CreateSession({
-  profile,
-}: {
-  profile: DemoProfile | null;
-}) {
+export default function CreateSession() {
+  const auth = useAuthSession();
+  const enrollment = useEnrolledCourses(auth.session);
+  const courses = enrollment.courses;
   const [draft, setDraft] = useState<SessionDraft>({
     courseId: "",
     topic: "",
@@ -35,14 +36,16 @@ export default function CreateSession({
     setError("");
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (postingRef.current) return;
     postingRef.current = true;
     setPosting(true);
     try {
-      const session = postSession(draft);
-      window.location.assign(`/sessions/${session.id}`);
+      const input = buildSessionInput(draft, courses);
+      await createStudySession(auth.session, input);
+      // Real session details are a separate migration; return to the real feed.
+      window.location.assign("/sessions");
     } catch (cause) {
       setError(
         cause instanceof Error
@@ -54,7 +57,21 @@ export default function CreateSession({
     }
   }
 
-  if (!profile)
+  if (auth.loading)
+    return (
+      <section className="page">
+        <h1>New study session</h1>
+        <p role="status">Checking your account…</p>
+      </section>
+    );
+  if (auth.error)
+    return (
+      <section className="page">
+        <h1>New study session</h1>
+        <p role="alert">{auth.error}</p>
+      </section>
+    );
+  if (!auth.session)
     return (
       <section className="page">
         <h1>New study session</h1>
@@ -74,17 +91,33 @@ export default function CreateSession({
         </div>
       </section>
     );
-  if (profile.courses.length === 0)
+  if (enrollment.loading)
+    return (
+      <section className="page">
+        <h1>New study session</h1>
+        <p role="status">Loading your enrolled courses…</p>
+      </section>
+    );
+  if (enrollment.error)
+    return (
+      <section className="page">
+        <h1>New study session</h1>
+        <p role="alert">{enrollment.error}</p>
+        <a href="/sessions">Back to sessions</a>
+      </section>
+    );
+  if (courses.length === 0)
     return (
       <section className="page">
         <h1>New study session</h1>
         <div className="panel">
-          <h2>Add an enrolled course first</h2>
+          <h2>No enrolled courses found</h2>
           <p className="muted">
-            Add your courses to your profile before creating a study session.
+            Your account needs a saved course enrollment before you can create a
+            study session.
           </p>
-          <a className="button" href="/profile">
-            Edit your profile
+          <a className="button" href="/sessions">
+            Back to sessions
           </a>
         </div>
       </section>
@@ -93,7 +126,6 @@ export default function CreateSession({
   return (
     <section className="page">
       <h1>New study session</h1>
-      <p className="muted">Sessions are saved locally in this browser.</p>
       <div className="session-form">
         <form onSubmit={handleSubmit}>
           <fieldset className="form-fields" disabled={posting}>
@@ -107,7 +139,7 @@ export default function CreateSession({
                   onChange={(event) => update("courseId", event.target.value)}
                 >
                   <option value="">Choose an enrolled course</option>
-                  {profile.courses.map((item) => (
+                  {courses.map((item) => (
                     <option key={item.id} value={item.id}>
                       {item.code}
                     </option>
@@ -177,6 +209,7 @@ export default function CreateSession({
               <input
                 type="number"
                 min="2"
+                max="32767"
                 step="1"
                 value={draft.capacity}
                 required

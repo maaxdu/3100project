@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import type { DemoProfile } from "../data/demoAuth";
 import ProfileAvatar from "./ProfileAvatar";
 
 export default function AppLayout({
@@ -9,7 +8,7 @@ export default function AppLayout({
 }: {
   children: ReactNode;
   search?: { value: string; onChange: (value: string) => void };
-  profile: DemoProfile | null;
+  profile: { firstName: string } | null;
 }) {
   const path = window.location.pathname;
   return (
@@ -73,10 +72,7 @@ export default function AppLayout({
         </nav>
       </header>
       <main id="main-content">{children}</main>
-      <footer className="app-footer">
-        StudySync · Frontend preview · All sessions and people shown are
-        fictional
-      </footer>
+      <footer className="app-footer">StudySync</footer>
     </>
   );
 }

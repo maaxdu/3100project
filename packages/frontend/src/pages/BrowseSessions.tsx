@@ -1,6 +1,9 @@
+import { useEffect, useState } from "react";
 import SessionFilters from "../components/SessionFilters";
 import SessionGrid from "../components/SessionGrid";
-import { getSessions } from "../data/localSessions";
+import { fetchStudySessions } from "../api/sessions";
+import type { BrowseStudySession } from "../api/sessions";
+import type { SessionSummary } from "../types/sessionSummary";
 import type { Course } from "../data/courses";
 import { filterSessions } from "../utils/filterSessions";
 import { defaultBrowseFilters } from "../data/browsePreferences";
@@ -15,8 +18,113 @@ export default function BrowseSessions({
   onFiltersChange: (filters: BrowseFilters) => void;
   courses: Course[];
 }) {
+  const [feed, setFeed] = useState<{
+    sessions: BrowseStudySession[];
+    loading: boolean;
+    signInRequired: boolean;
+    error: string;
+  }>({ sessions: [], loading: true, signInRequired: false, error: "" });
+
+  useEffect(() => {
+    let active = true;
+    let unsubscribe = () => {};
+    let request: AbortController | undefined;
+
+    // Load lazily so missing Supabase configuration cannot break other pages.
+    async function connect() {
+      try {
+        const { supabase } = await import("../supabaseClient");
+        if (!active) return;
+        const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+          if (!active) return;
+          request?.abort();
+          if (!session) {
+            setFeed({
+              sessions: [],
+              loading: false,
+              signInRequired: true,
+              error: "",
+            });
+            return;
+          }
+          const controller = new AbortController();
+          request = controller;
+          setFeed({
+            sessions: [],
+            loading: true,
+            signInRequired: false,
+            error: "",
+          });
+          // INITIAL_SESSION handles existing logins; token refresh/sign-out also update the feed.
+          void fetchStudySessions(session, controller.signal).then(
+            (sessions) => {
+              if (active && !controller.signal.aborted)
+                setFeed({
+                  sessions,
+                  loading: false,
+                  signInRequired: false,
+                  error: "",
+                });
+            },
+            (cause: unknown) => {
+              if (active && !controller.signal.aborted)
+                setFeed({
+                  sessions: [],
+                  loading: false,
+                  signInRequired: false,
+                  error:
+                    cause instanceof Error
+                      ? cause.message
+                      : "Unable to load study sessions.",
+                });
+            },
+          );
+        });
+        unsubscribe = () => data.subscription.unsubscribe();
+      } catch {
+        if (active)
+          setFeed({
+            sessions: [],
+            loading: false,
+            signInRequired: false,
+            error:
+              "Unable to initialize the session feed. Check the frontend Supabase configuration.",
+          });
+      }
+    }
+    void connect();
+    return () => {
+      active = false;
+      request?.abort();
+      unsubscribe();
+    };
+  }, []);
+
   const { courseIds, when, format } = filters;
-  const matchingSessions = filterSessions(getSessions(), courses, filters);
+  const sessions: SessionSummary[] = feed.sessions.map((session) => ({
+    id: session.id,
+    courseId: session.courseID ?? "",
+    course:
+      [session.course?.department, session.course?.number]
+        .filter(Boolean)
+        .join(" ") || "Course unavailable",
+    topic: session.title?.trim() || session.topic?.trim() || "Untitled session",
+    searchTopic: session.topic,
+    startsAt: session.startsAt,
+    format:
+      session.isVirtual === null
+        ? null
+        : session.isVirtual
+          ? "Virtual"
+          : "In person",
+    host: session.host?.name?.trim() || "Host unavailable",
+    going: session.members[0].count,
+    capacity: session.maxSize,
+  }));
+  const matchingSessions = filterSessions(sessions, courses, filters);
+  const unscheduledCount = sessions.filter(
+    (session) => !session.startsAt,
+  ).length;
   const courseCount = new Set(
     matchingSessions.map((session) => session.courseId),
   ).size;
@@ -53,12 +161,31 @@ export default function BrowseSessions({
             <option>Soonest first</option>
           </select>
         </div>
-        <SessionGrid sessions={matchingSessions} />
-        <p className="muted small" role="status">
-          {matchingSessions.length === 0
-            ? "No sessions found"
-            : `${matchingSessions.length} example session${matchingSessions.length === 1 ? "" : "s"} in ${courseCount} course${courseCount === 1 ? "" : "s"}`}
-        </p>
+        {feed.loading ? (
+          <p role="status">Loading sessions…</p>
+        ) : feed.signInRequired ? (
+          <p role="status">
+            <a href="/login">Log in</a> or <a href="/signup">sign up</a> to view
+            study sessions.
+          </p>
+        ) : feed.error ? (
+          <p role="alert">{feed.error}</p>
+        ) : (
+          <>
+            <SessionGrid sessions={matchingSessions} />
+            <p className="muted small" role="status">
+              {matchingSessions.length === 0
+                ? "No sessions found"
+                : `${matchingSessions.length} session${matchingSessions.length === 1 ? "" : "s"} in ${courseCount} course${courseCount === 1 ? "" : "s"}`}
+            </p>
+            {unscheduledCount > 0 && (
+              <p className="muted small">
+                {unscheduledCount} session(s) have no scheduled date and cannot
+                be included in date-filtered results.
+              </p>
+            )}
+          </>
+        )}
       </section>
     </div>
   );

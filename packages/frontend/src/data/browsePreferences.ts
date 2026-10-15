@@ -16,7 +16,7 @@ export function defaultBrowseFilters(courses: Course[]): BrowseFilters {
   return {
     searchQuery: "",
     courseIds: courses.map((course) => course.id),
-    when: "week",
+    when: "any",
     format: "both",
   };
 }

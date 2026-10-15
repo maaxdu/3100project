@@ -1,7 +1,11 @@
 import SessionCard from "./SessionCard";
-import type { Session } from "../data/sessions";
+import type { SessionSummary } from "../types/sessionSummary";
 
-export default function SessionGrid({ sessions }: { sessions: Session[] }) {
+export default function SessionGrid({
+  sessions,
+}: {
+  sessions: SessionSummary[];
+}) {
   return (
     <div className="session-grid">
       {sessions.map((session) => (

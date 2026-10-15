@@ -1,16 +1,385 @@
 import express from "express";
+import type { ErrorRequestHandler, RequestHandler } from "express";
 import cors from "cors";
+import dotenv from "dotenv";
+import { fileURLToPath } from "node:url";
+import { createClient } from "@supabase/supabase-js";
+import { parseSessionInput } from "./sessionInput.js";
 
-const app = express();
+// Works from both src/ and compiled dist/, regardless of the launch directory.
+dotenv.config({
+  path: fileURLToPath(new URL("../.env", import.meta.url)),
+  quiet: true,
+});
+
+export const app = express();
 const port = process.env.PORT || 8000;
 
 app.use(cors());
 app.use(express.json());
 
-app.get("/", (req, res) => {
-  res.send("API is running");
+const supabaseUrl = process.env.SUPABASE_URL;
+const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+if (!supabaseUrl || !supabaseServiceKey) {
+  throw new Error("Missing Supabase environment variables in backend .env");
+}
+
+// Backend-only admin client. Every protected query needs explicit authorization.
+export const supabase = createClient(supabaseUrl, supabaseServiceKey, {
+  auth: {
+    persistSession: false,
+    autoRefreshToken: false,
+    detectSessionInUrl: false,
+  },
 });
 
-app.listen(port, () => {
-  console.log(`Server listening on port ${port}`);
+const requireAuth: RequestHandler = async (req, res, next) => {
+  const match = req
+    .get("Authorization")
+    ?.trim()
+    .match(/^Bearer\s+(\S+)$/i);
+  if (!match) {
+    res.status(401).json({ error: "A valid Bearer access token is required." });
+    return;
+  }
+
+  try {
+    // Validate with Supabase Auth; never trust a decoded token alone.
+    const { data, error } = await supabase.auth.getUser(match[1]);
+    if (error) {
+      const unavailable =
+        error.name === "AuthRetryableFetchError" || (error.status ?? 0) >= 500;
+      res.status(unavailable ? 503 : 401).json({
+        error: unavailable
+          ? "Authentication is temporarily unavailable."
+          : "Invalid or expired access token.",
+      });
+      return;
+    }
+    if (!data.user?.id) {
+      res.status(401).json({ error: "Invalid or expired access token." });
+      return;
+    }
+    res.locals.userId = data.user.id;
+    res.locals.userEmail = data.user.email ?? null;
+    next();
+  } catch {
+    res
+      .status(503)
+      .json({ error: "Authentication is temporarily unavailable." });
+  }
+};
+
+app.get("/", (_req, res) => {
+  res.send("StudySync API is running successfully!");
+});
+
+// Preserve the array response shape, scoped to the caller's own profile.
+// public.user.id must match the corresponding Supabase Auth user ID.
+app.get("/api/users", requireAuth, async (_req, res) => {
+  res.set("Cache-Control", "no-store");
+  try {
+    const { data, error } = await supabase
+      .from("user")
+      .select("id,name,year,avatarUrl,major,pronouns")
+      .eq("id", res.locals.userId);
+
+    if (error) {
+      res.status(500).json({ error: "Unable to fetch your profile." });
+      return;
+    }
+    res.json(data);
+  } catch {
+    res.status(500).json({ error: "Unable to fetch your profile." });
+  }
+});
+
+type ProfileUpsert = {
+  id: string;
+  email: string | null;
+  name: string;
+  year?: string | null;
+  avatarUrl?: string | null;
+  major?: string | null;
+  pronouns?: string | null;
+};
+
+// Idempotent profile sync after Supabase sign-up/login. Credentials stay in Auth.
+app.put("/api/users/:id", requireAuth, async (req, res) => {
+  if (req.params.id !== res.locals.userId) {
+    res.status(403).json({ error: "You can only save your own profile." });
+    return;
+  }
+
+  const body: unknown = req.body;
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    res.status(400).json({ error: "Provide a JSON profile object." });
+    return;
+  }
+  const fields = body as Record<string, unknown>;
+  const allowed = new Set(["name", "year", "avatarUrl", "major", "pronouns"]);
+  if (Object.keys(fields).some((field) => !allowed.has(field))) {
+    res.status(400).json({ error: "The profile contains unsupported fields." });
+    return;
+  }
+  if (typeof fields.name !== "string" || !fields.name.trim()) {
+    res.status(400).json({ error: "A nonempty profile name is required." });
+    return;
+  }
+  for (const field of ["year", "avatarUrl", "major", "pronouns"] as const) {
+    if (
+      fields[field] !== undefined &&
+      fields[field] !== null &&
+      typeof fields[field] !== "string"
+    ) {
+      res.status(400).json({ error: `${field} must be text or null.` });
+      return;
+    }
+  }
+
+  const profile: ProfileUpsert = {
+    id: res.locals.userId,
+    email: res.locals.userEmail,
+    name: fields.name.trim(),
+  };
+  for (const field of ["year", "avatarUrl", "major", "pronouns"] as const) {
+    if (fields[field] !== undefined) {
+      profile[field] =
+        typeof fields[field] === "string" ? fields[field].trim() || null : null;
+    }
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from("user")
+      .upsert(profile, { onConflict: "id", defaultToNull: false })
+      .select("id,name,year,avatarUrl,major,pronouns")
+      .single();
+    if (error || !data) {
+      res.status(500).json({ error: "Unable to save your profile." });
+      return;
+    }
+    res.json(data);
+  } catch {
+    res.status(500).json({ error: "Unable to save your profile." });
+  }
+});
+
+// Page through the catalog instead of silently stopping at PostgREST's row limit.
+app.get("/api/courses", requireAuth, async (_req, res) => {
+  res.set("Cache-Control", "no-store");
+  try {
+    const courses: {
+      id: string;
+      department: string | null;
+      number: string | null;
+    }[] = [];
+    while (true) {
+      const { data, error, count } = await supabase
+        .from("course")
+        .select("id,department,number", { count: "exact" })
+        .order("id")
+        .range(courses.length, courses.length + 999);
+      if (
+        error ||
+        !data ||
+        (!data.length && count !== null && courses.length < count)
+      ) {
+        res.status(500).json({ error: "Unable to fetch the course catalog." });
+        return;
+      }
+      courses.push(...data);
+      if (count !== null ? courses.length >= count : data.length < 1000) break;
+    }
+    res.json(courses);
+  } catch {
+    res.status(500).json({ error: "Unable to fetch the course catalog." });
+  }
+});
+
+// One INSERT/ON CONFLICT statement saves the batch atomically; no client user ID.
+app.post("/api/courses/enrolled", requireAuth, async (req, res) => {
+  const body: unknown = req.body;
+  if (
+    !body ||
+    typeof body !== "object" ||
+    Array.isArray(body) ||
+    Object.keys(body).some((key) => key !== "courseIDs") ||
+    !("courseIDs" in body) ||
+    !Array.isArray(body.courseIDs) ||
+    body.courseIDs.length === 0 ||
+    !body.courseIDs.every(
+      (id: unknown) =>
+        typeof id === "string" &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+          id,
+        ),
+    )
+  ) {
+    res
+      .status(400)
+      .json({ error: "Provide a nonempty list of database course IDs." });
+    return;
+  }
+  const courseIDs = [
+    ...new Set((body.courseIDs as string[]).map((id) => id.toLowerCase())),
+  ];
+  try {
+    const { error } = await supabase.from("userCourse").upsert(
+      courseIDs.map((courseID) => ({ userID: res.locals.userId, courseID })),
+      { onConflict: "userID,courseID", ignoreDuplicates: true },
+    );
+    if (error) {
+      res.status(error.code === "23503" ? 409 : 500).json({
+        error:
+          error.code === "23503"
+            ? "Save your profile and select existing courses before trying again."
+            : "Unable to save your enrolled courses.",
+      });
+      return;
+    }
+    res.json({ courseIDs });
+  } catch {
+    res.status(500).json({ error: "Unable to save your enrolled courses." });
+  }
+});
+
+// Read only the caller's saved enrollment; browser-generated course IDs are not DB IDs.
+app.get("/api/courses/enrolled", requireAuth, async (_req, res) => {
+  res.set("Cache-Control", "no-store");
+  try {
+    const { data, error } = await supabase
+      .from("userCourse")
+      .select("course:courseID(id,department,number)")
+      .eq("userID", res.locals.userId);
+    if (error) {
+      res.status(500).json({ error: "Unable to fetch your enrolled courses." });
+      return;
+    }
+    res.json(data ?? []);
+  } catch {
+    res.status(500).json({ error: "Unable to fetch your enrolled courses." });
+  }
+});
+
+// Authenticated students may browse sessions. Never expose emails or member IDs.
+app.get("/api/sessions", requireAuth, async (_req, res) => {
+  res.set("Cache-Control", "no-store");
+  try {
+    const { data, error } = await supabase
+      .from("session")
+      .select(
+        "id,courseID,title,topic,startsAt,isVirtual,maxSize,course:courseID(id,department,number),host:creatorID(name),members:sessionMember(count)",
+      )
+      .order("startsAt", { ascending: true, nullsFirst: false });
+    if (error) {
+      if (error.code === "42703" && /\bstartsAt\b/.test(error.message)) {
+        res.status(503).json({
+          code: "SESSION_SCHEMA_MISSING",
+          error:
+            "Session scheduling is not configured yet. Apply the session database migration.",
+        });
+        return;
+      }
+      res.status(500).json({ error: "Unable to fetch study sessions." });
+      return;
+    }
+    res.json(data ?? []);
+  } catch {
+    res.status(500).json({ error: "Unable to fetch study sessions." });
+  }
+});
+
+// One RPC inserts both the session and creator membership in one transaction.
+app.post("/api/sessions", requireAuth, async (req, res) => {
+  const input = parseSessionInput(req.body);
+  if (!input.data) {
+    res.status(400).json({ error: input.error });
+    return;
+  }
+  const fields = input.data;
+  try {
+    const { data, error } = await supabase
+      .rpc("create_study_session", {
+        p_creator_id: res.locals.userId,
+        p_course_id: fields.courseID,
+        p_title: fields.title,
+        p_starts_at: fields.startsAt,
+        p_is_virtual: fields.isVirtual,
+        p_max_size: fields.maxSize,
+        p_location: fields.location,
+        p_description: fields.description,
+        p_topic: fields.topic,
+      })
+      .select(
+        "id,creatorID,courseID,title,description,topic,location,isVirtual,maxSize,status,startsAt,createdAt",
+      )
+      .single();
+    if (error) {
+      const errors: Record<string, { status: number; message: string }> = {
+        "22023": {
+          status: 400,
+          message: "Check your session details and choose a future start time.",
+        },
+        PT403: {
+          status: 403,
+          message: "You must be enrolled in this course to create a session.",
+        },
+        PT404: { status: 404, message: "Course not found." },
+        PT409: {
+          status: 409,
+          message: "Save your profile before creating a session.",
+        },
+        "23503": {
+          status: 409,
+          message:
+            "Your profile or course changed. Please refresh and try again.",
+        },
+        PGRST202: {
+          status: 503,
+          message:
+            "Session creation is not configured yet. Apply the session migration first.",
+        },
+      };
+      const failure = errors[error.code];
+      res.status(failure?.status ?? 500).json({
+        error: failure?.message ?? "Unable to create your session.",
+        ...(error.code === "PGRST202"
+          ? { code: "SESSION_SCHEMA_MISSING" }
+          : {}),
+      });
+      return;
+    }
+    if (!data) {
+      res.status(500).json({ error: "Unable to create your session." });
+      return;
+    }
+    res.status(201).json(data);
+  } catch {
+    res.status(500).json({ error: "Unable to create your session." });
+  }
+});
+
+const handleInvalidJson: ErrorRequestHandler = (
+  error: unknown,
+  _req,
+  res,
+  next,
+) => {
+  if (
+    error instanceof SyntaxError &&
+    "type" in error &&
+    error.type === "entity.parse.failed"
+  ) {
+    res.status(400).json({ error: "Provide a valid JSON object." });
+    return;
+  }
+  next(error);
+};
+app.use(handleInvalidJson);
+
+// Exporting the listener lets integration checks close it cleanly.
+export const server = app.listen(port, () => {
+  console.log(`Server is listening on port ${port}`);
 });

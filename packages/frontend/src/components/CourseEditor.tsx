@@ -1,26 +1,57 @@
-import { useState } from "react";
-import { createCourse } from "../data/courses";
+import { useId, useState } from "react";
 import type { Course } from "../data/courses";
+import { subjects } from "../data/subjects";
 import SubjectSelect from "./SubjectSelect";
 
 export default function CourseEditor({
   courses,
   onChange,
+  catalog,
+  enrolledCourses,
 }: {
   courses: Course[];
   onChange: (courses: Course[]) => void;
+  catalog: Course[];
+  enrolledCourses: Course[];
 }) {
+  const listId = useId();
   const [subject, setSubject] = useState("");
   const [number, setNumber] = useState("");
   const [error, setError] = useState("");
+  // Local subject metadata supplies display names only; available options come from DB rows.
+  const availableSubjects = [
+    ...new Set(catalog.map((course) => course.subject).filter(Boolean)),
+  ]
+    .map(
+      (code) =>
+        subjects.find((subject) => subject.code === code) ?? {
+          code,
+          name: code,
+        },
+    )
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const availableCourses = catalog
+    .filter((course) => course.subject === subject)
+    .sort((a, b) =>
+      a.number.localeCompare(b.number, undefined, { numeric: true }),
+    );
 
   function addCourse() {
-    const course = createCourse(subject, number);
-    if (!course) {
-      setError("Choose a subject and enter a course number using digits.");
+    const matches = availableCourses.filter(
+      (course) => course.number.toLowerCase() === number.trim().toLowerCase(),
+    );
+    if (matches.length !== 1) {
+      setError(
+        matches.length > 1
+          ? "Multiple catalog records match this course. Please contact the project team."
+          : "Choose a subject and a course number available in the catalog.",
+      );
       return;
     }
-    if (courses.some((item) => item.id === course.id)) {
+    const course = matches[0];
+    if (
+      [...courses, ...enrolledCourses].some((item) => item.id === course.id)
+    ) {
       setError("This course is already added.");
       return;
     }
@@ -31,13 +62,15 @@ export default function CourseEditor({
 
   return (
     <fieldset>
-      <legend>Enrolled courses</legend>
+      <legend>Add courses</legend>
       <div className="form-fields">
         <div className="form-row">
           <SubjectSelect
             value={subject}
+            options={availableSubjects}
             onChange={(value) => {
               setSubject(value);
+              setNumber("");
               setError("");
             }}
           />
@@ -45,7 +78,7 @@ export default function CourseEditor({
             Course number
             <input
               type="text"
-              inputMode="numeric"
+              list={listId}
               value={number}
               placeholder="e.g. 202"
               onChange={(event) => {
@@ -53,6 +86,11 @@ export default function CourseEditor({
                 setError("");
               }}
             />
+            <datalist id={listId}>
+              {availableCourses.map((course) => (
+                <option key={course.id} value={course.number} />
+              ))}
+            </datalist>
           </label>
         </div>
       </div>
@@ -83,7 +121,7 @@ export default function CourseEditor({
         ))}
       </ul>
       {courses.length === 0 && (
-        <p className="muted small">No courses added yet.</p>
+        <p className="muted small">No new courses selected.</p>
       )}
     </fieldset>
   );
