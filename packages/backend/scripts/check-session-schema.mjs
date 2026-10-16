@@ -43,7 +43,7 @@ async function check() {
       "status",
       "createdAt",
     ],
-    sessionMember: ["sessionID", "userID"],
+    sessionMember: ["sessionID", "userID", "joinedAt"],
   })) {
     const missing = columns.filter(
       (column) => !schema.definitions?.[table]?.properties?.[column],
@@ -64,10 +64,23 @@ async function check() {
     process.exitCode = 1;
     return;
   }
+  const membershipReady = Boolean(
+    schema.paths?.["/rpc/set_study_session_membership"],
+  );
+  if (!membershipReady) {
+    console.log(
+      "Missing function: set_study_session_membership. Apply packages/backend/migrations/20261014_session_membership.sql before testing Join/Leave.",
+    );
+    process.exitCode = 1;
+  }
   for (const [table, select] of [
     [
       "session",
       "id,courseID,title,topic,startsAt,isVirtual,maxSize,course:courseID(id,department,number),host:creatorID(name),members:sessionMember(count)",
+    ],
+    [
+      "session",
+      "id,creatorID,courseID,title,description,topic,location,isVirtual,maxSize,status,startsAt,course:courseID(id,department,number),host:creatorID(id,name,year,major,pronouns),members:sessionMember(userID,joinedAt,profile:userID(id,name,year,major,pronouns))",
     ],
     ["userCourse", "course:courseID(id,department,number)"],
   ]) {
@@ -85,7 +98,9 @@ async function check() {
     console.log(`Verified ${table} field/relation query with zero rows.`);
   }
   console.log(
-    "Session schema is ready. No database records were read or changed.",
+    membershipReady
+      ? "Session reads and membership schema are ready. No database records were read or changed."
+      : "Session read queries are ready; membership migration is pending. No database records were read or changed.",
   );
 }
 

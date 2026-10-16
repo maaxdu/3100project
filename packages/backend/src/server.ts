@@ -291,6 +291,273 @@ app.get("/api/sessions", requireAuth, async (_req, res) => {
   }
 });
 
+// Scope personal sessions to the verified Auth ID, never a browser-supplied identity.
+app.get("/api/sessions/mine", requireAuth, async (_req, res) => {
+  res.set("Cache-Control", "no-store");
+  try {
+    const { data: memberships, error: membershipError } = await supabase
+      .from("sessionMember")
+      .select("sessionID")
+      .eq("userID", res.locals.userId);
+    if (membershipError) {
+      res.status(500).json({ error: "Unable to fetch your study sessions." });
+      return;
+    }
+    const ids = (memberships ?? []).map((row) => row.sessionID);
+    const { data, error } = await supabase
+      .from("session")
+      .select(
+        "id,courseID,title,topic,startsAt,isVirtual,maxSize,course:courseID(id,department,number),host:creatorID(name),members:sessionMember(count)",
+      )
+      .or(
+        ids.length
+          ? `creatorID.eq.${res.locals.userId},id.in.(${ids.join(",")})`
+          : `creatorID.eq.${res.locals.userId}`,
+      )
+      .gte("startsAt", new Date().toISOString())
+      .order("startsAt", { ascending: true });
+    if (error) {
+      res.status(500).json({ error: "Unable to fetch your study sessions." });
+      return;
+    }
+    res.json(data ?? []);
+  } catch {
+    res.status(500).json({ error: "Unable to fetch your study sessions." });
+  }
+});
+
+// Fetch the routed session, including public host/member fields (never emails).
+app.get("/api/sessions/:id", requireAuth, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const id = req.params.id;
+  if (
+    typeof id !== "string" ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
+  ) {
+    res.status(400).json({ error: "Provide a valid database session ID." });
+    return;
+  }
+  try {
+    const { data, error } = await supabase
+      .from("session")
+      .select(
+        "id,creatorID,courseID,title,description,topic,location,isVirtual,maxSize,status,startsAt,course:courseID(id,department,number),host:creatorID(id,name,year,major,pronouns),members:sessionMember(userID,joinedAt,profile:userID(id,name,year,major,pronouns))",
+      )
+      .eq("id", id)
+      .maybeSingle();
+    if (error) {
+      res.status(500).json({ error: "Unable to fetch session details." });
+      return;
+    }
+    if (!data) {
+      res.status(404).json({ error: "Session not found." });
+      return;
+    }
+    res.json(data);
+  } catch {
+    res.status(500).json({ error: "Unable to fetch session details." });
+  }
+});
+
+app.post("/api/sessions/:id/membership", requireAuth, async (req, res) => {
+  const id = req.params.id;
+  const body: unknown = req.body;
+  if (
+    typeof id !== "string" ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      id,
+    ) ||
+    !body ||
+    typeof body !== "object" ||
+    Array.isArray(body) ||
+    Object.keys(body).some((key) => key !== "action") ||
+    !("action" in body) ||
+    (body.action !== "join" && body.action !== "leave")
+  ) {
+    res
+      .status(400)
+      .json({ error: "Provide a valid session ID and join or leave action." });
+    return;
+  }
+  try {
+    const { data, error } = await supabase.rpc("set_study_session_membership", {
+      p_session_id: id,
+      p_user_id: res.locals.userId,
+      p_action: body.action,
+    });
+    if (error) {
+      const failures: Record<string, { status: number; message: string }> = {
+        "22023": { status: 400, message: "Check your membership request." },
+        PT403: {
+          status: 403,
+          message: "You cannot leave a session you are hosting.",
+        },
+        PT404: { status: 404, message: "Session not found." },
+        PT409: {
+          status: 409,
+          message: "Save your profile before joining a session.",
+        },
+        PT410: {
+          status: 409,
+          message: "This session is no longer available to join.",
+        },
+        PT412: { status: 409, message: "This session is full." },
+        "23503": {
+          status: 409,
+          message: "Your profile or session changed. Please refresh.",
+        },
+        PGRST202: {
+          status: 503,
+          message:
+            "Membership changes are not configured yet. Apply the membership database migration.",
+        },
+      };
+      const failure = failures[error.code];
+      res.status(failure?.status ?? 500).json({
+        error: failure?.message ?? "Unable to update session membership.",
+        code:
+          error.code === "PGRST202"
+            ? "MEMBERSHIP_SCHEMA_MISSING"
+            : error.code === "PT412"
+              ? "SESSION_FULL"
+              : error.code === "PT410"
+                ? "SESSION_CLOSED"
+                : "MEMBERSHIP_FAILED",
+      });
+      return;
+    }
+    if (
+      !data ||
+      typeof data.joined !== "boolean" ||
+      !Number.isInteger(data.memberCount) ||
+      data.memberCount < 0 ||
+      !(data.status === null || typeof data.status === "string") ||
+      data.joined !== (body.action === "join")
+    ) {
+      res.status(500).json({ error: "Unable to confirm session membership." });
+      return;
+    }
+    res.json(data);
+  } catch {
+    res.status(500).json({ error: "Unable to update session membership." });
+  }
+});
+
+// The admin client bypasses RLS, so both chat endpoints explicitly check membership.
+const requireSessionMember: RequestHandler = async (req, res, next) => {
+  const id = req.params.id;
+  if (
+    typeof id !== "string" ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
+  ) {
+    res.status(400).json({ error: "Provide a valid database session ID." });
+    return;
+  }
+  try {
+    const { data, error } = await supabase
+      .from("sessionMember")
+      .select("sessionID")
+      .eq("sessionID", id)
+      .eq("userID", res.locals.userId)
+      .maybeSingle();
+    if (error) {
+      res.status(500).json({ error: "Unable to verify session membership." });
+      return;
+    }
+    if (!data) {
+      res.status(403).json({ error: "Join this session to access its chat." });
+      return;
+    }
+    res.locals.sessionId = id;
+    next();
+  } catch {
+    res.status(500).json({ error: "Unable to verify session membership." });
+  }
+};
+
+app.get(
+  "/api/sessions/:id/messages",
+  requireAuth,
+  requireSessionMember,
+  async (_req, res) => {
+    res.set("Cache-Control", "no-store");
+    try {
+      const messages: unknown[] = [];
+      while (true) {
+        const { data, error, count } = await supabase
+          .from("message")
+          .select(
+            "id,sessionID,senderID,content,sentAt,sender:senderID(id,name)",
+            { count: "exact" },
+          )
+          .eq("sessionID", res.locals.sessionId)
+          .order("sentAt", { ascending: true, nullsFirst: true })
+          .order("id", { ascending: true })
+          .range(messages.length, messages.length + 999);
+        if (
+          error ||
+          !data ||
+          (!data.length && count !== null && messages.length < count)
+        ) {
+          res.status(500).json({ error: "Unable to fetch session messages." });
+          return;
+        }
+        messages.push(...data);
+        if (count !== null ? messages.length >= count : data.length < 1000)
+          break;
+      }
+      res.json(messages);
+    } catch {
+      res.status(500).json({ error: "Unable to fetch session messages." });
+    }
+  },
+);
+
+app.post(
+  "/api/sessions/:id/messages",
+  requireAuth,
+  requireSessionMember,
+  async (req, res) => {
+    const body: unknown = req.body;
+    if (
+      !body ||
+      typeof body !== "object" ||
+      Array.isArray(body) ||
+      Object.keys(body).some((key) => key !== "content") ||
+      !("content" in body) ||
+      typeof body.content !== "string" ||
+      !body.content.trim()
+    ) {
+      res.status(400).json({
+        error: "Provide a nonblank message without identity overrides.",
+      });
+      return;
+    }
+    res.set("Cache-Control", "no-store");
+    try {
+      const { data, error } = await supabase
+        .from("message")
+        .insert({
+          sessionID: res.locals.sessionId,
+          senderID: res.locals.userId,
+          content: body.content.trim(),
+          sentAt: new Date().toISOString(),
+        })
+        .select("id,sessionID,senderID,content,sentAt,sender:senderID(id,name)")
+        .single();
+      if (error || !data) {
+        res
+          .status(error?.code === "23503" ? 409 : 500)
+          .json({ error: "Unable to send your message." });
+        return;
+      }
+      res.status(201).json(data);
+    } catch {
+      res.status(500).json({ error: "Unable to send your message." });
+    }
+  },
+);
+
 // One RPC inserts both the session and creator membership in one transaction.
 app.post("/api/sessions", requireAuth, async (req, res) => {
   const input = parseSessionInput(req.body);

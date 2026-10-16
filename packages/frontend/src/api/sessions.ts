@@ -32,6 +32,185 @@ export type BrowseStudySession = {
   members: { count: number }[];
 };
 
+export type SessionPerson = {
+  id: string;
+  name: string | null;
+  year: string | null;
+  major: string | null;
+  pronouns: string | null;
+};
+
+export type StudySessionDetails = Omit<
+  BrowseStudySession,
+  "members" | "host"
+> & {
+  creatorID: string | null;
+  description: string | null;
+  location: string | null;
+  status: string | null;
+  host: SessionPerson | null;
+  members: {
+    userID: string;
+    joinedAt: string | null;
+    profile: SessionPerson | null;
+  }[];
+};
+
+function isSessionPerson(value: unknown): value is SessionPerson {
+  if (!value || typeof value !== "object") return false;
+  const row = value as Record<string, unknown>;
+  return (
+    typeof row.id === "string" &&
+    ["name", "year", "major", "pronouns"].every(
+      (key) => row[key] === null || typeof row[key] === "string",
+    )
+  );
+}
+
+function isSessionDetails(value: unknown): value is StudySessionDetails {
+  if (!value || typeof value !== "object") return false;
+  const row = value as Record<string, unknown>;
+  if (
+    !["creatorID", "description", "location", "status"].every(
+      (key) => row[key] === null || typeof row[key] === "string",
+    ) ||
+    !(
+      row.host === null ||
+      (isSessionPerson(row.host) && row.host.id === row.creatorID)
+    ) ||
+    !Array.isArray(row.members)
+  )
+    return false;
+  const ids = new Set<string>();
+  for (const item of row.members) {
+    if (!item || typeof item !== "object") return false;
+    const member = item as Record<string, unknown>;
+    if (
+      typeof member.userID !== "string" ||
+      ids.has(member.userID) ||
+      !(
+        member.joinedAt === null ||
+        (typeof member.joinedAt === "string" &&
+          Number.isFinite(Date.parse(member.joinedAt)))
+      ) ||
+      !(
+        member.profile === null ||
+        (isSessionPerson(member.profile) && member.profile.id === member.userID)
+      )
+    )
+      return false;
+    ids.add(member.userID);
+  }
+  // Reuse the feed's validation for common nullable fields and course identity.
+  return isBrowseStudySession({ ...row, members: [{ count: ids.size }] });
+}
+
+export async function fetchStudySession(
+  session: Pick<AuthSession, "access_token"> & {
+    user: Pick<AuthSession["user"], "id">;
+  },
+  id: string,
+  signal?: AbortSignal,
+): Promise<StudySessionDetails | null> {
+  if (!session?.access_token || !session.user?.id)
+    throw new Error("Sign in before viewing this session.");
+  if (
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
+  )
+    return null;
+  const baseUrl = (
+    import.meta.env.VITE_API_URL ??
+    (import.meta.env.DEV ? "http://localhost:8000" : "")
+  ).replace(/\/+$/, "");
+  const response = await fetch(
+    `${baseUrl}/api/sessions/${encodeURIComponent(id)}`,
+    {
+      headers: { Authorization: `Bearer ${session.access_token}` },
+      signal,
+      cache: "no-store",
+    },
+  );
+  if (response.status === 404) return null;
+  if (!response.ok)
+    throw new Error(
+      response.status === 401
+        ? "Your session has expired. Please sign in again."
+        : "Unable to load session details. Please try again.",
+    );
+  const result: unknown = await response.json();
+  if (!isSessionDetails(result) || result.id.toLowerCase() !== id.toLowerCase())
+    throw new Error("The server returned invalid session details.");
+  return result;
+}
+
+export async function updateSessionMembership(
+  session: Pick<AuthSession, "access_token"> & {
+    user: Pick<AuthSession["user"], "id">;
+  },
+  id: string,
+  action: "join" | "leave",
+): Promise<void> {
+  if (!session?.access_token || !session.user?.id)
+    throw new Error("Sign in before joining or leaving a session.");
+  if (
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
+  )
+    throw new Error("Invalid session ID.");
+  const baseUrl = (
+    import.meta.env.VITE_API_URL ??
+    (import.meta.env.DEV ? "http://localhost:8000" : "")
+  ).replace(/\/+$/, "");
+  const response = await fetch(
+    `${baseUrl}/api/sessions/${encodeURIComponent(id)}/membership`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${session.access_token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ action }),
+    },
+  );
+  if (!response.ok) {
+    const error: unknown = await response.json().catch(() => null);
+    const code =
+      error && typeof error === "object" && "code" in error ? error.code : null;
+    if (code === "MEMBERSHIP_SCHEMA_MISSING")
+      throw new Error(
+        "Membership changes are not configured yet. Apply the membership database migration.",
+      );
+    if (code === "SESSION_FULL")
+      throw new Error(
+        "This session is full. Refresh to see the latest attendance.",
+      );
+    if (code === "SESSION_CLOSED")
+      throw new Error("This session is no longer available to join.");
+    const messages: Record<number, string> = {
+      401: "Your session has expired. Please sign in again.",
+      403: "You cannot leave a session you are hosting.",
+      404: "Session not found.",
+      409: "Your profile or session changed. Save your profile and refresh before trying again.",
+    };
+    throw new Error(
+      messages[response.status] ??
+        "Unable to update your membership. Please try again.",
+    );
+  }
+  const result: unknown = await response.json();
+  if (
+    !result ||
+    typeof result !== "object" ||
+    !("joined" in result) ||
+    result.joined !== (action === "join") ||
+    !("memberCount" in result) ||
+    !Number.isInteger(result.memberCount) ||
+    Number(result.memberCount) < 0
+  )
+    throw new Error(
+      "Membership may have changed. Refresh to confirm the latest status.",
+    );
+}
+
 function isBrowseStudySession(value: unknown): value is BrowseStudySession {
   if (!value || typeof value !== "object") return false;
   const row = value as Record<string, unknown>;
@@ -90,6 +269,35 @@ export async function fetchStudySessions(
         : "Unable to load study sessions. Please try again later.",
     );
   }
+  const rows: unknown = await response.json();
+  if (!Array.isArray(rows) || !rows.every(isBrowseStudySession))
+    throw new Error("The server returned invalid study session data.");
+  return rows;
+}
+
+export async function fetchMyStudySessions(
+  session: Pick<AuthSession, "access_token"> & {
+    user: Pick<AuthSession["user"], "id">;
+  },
+  signal?: AbortSignal,
+): Promise<BrowseStudySession[]> {
+  if (!session?.access_token || !session.user?.id)
+    throw new Error("Sign in before viewing your sessions.");
+  const baseUrl = (
+    import.meta.env.VITE_API_URL ??
+    (import.meta.env.DEV ? "http://localhost:8000" : "")
+  ).replace(/\/+$/, "");
+  const response = await fetch(`${baseUrl}/api/sessions/mine`, {
+    headers: { Authorization: `Bearer ${session.access_token}` },
+    cache: "no-store",
+    signal,
+  });
+  if (!response.ok)
+    throw new Error(
+      response.status === 401
+        ? "Your session has expired. Please sign in again."
+        : "Unable to load your study sessions. Please try again.",
+    );
   const rows: unknown = await response.json();
   if (!Array.isArray(rows) || !rows.every(isBrowseStudySession))
     throw new Error("The server returned invalid study session data.");

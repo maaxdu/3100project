@@ -6,6 +6,8 @@ import type { BrowseStudySession } from "../api/sessions";
 import type { SessionSummary } from "../types/sessionSummary";
 import type { Course } from "../data/courses";
 import { filterSessions } from "../utils/filterSessions";
+import { sortSessions } from "../utils/sortSessions";
+import type { SessionSort } from "../utils/sortSessions";
 import { defaultBrowseFilters } from "../data/browsePreferences";
 import type { BrowseFilters } from "../data/browsePreferences";
 
@@ -18,6 +20,7 @@ export default function BrowseSessions({
   onFiltersChange: (filters: BrowseFilters) => void;
   courses: Course[];
 }) {
+  const [sort, setSort] = useState<SessionSort>("soonest");
   const [feed, setFeed] = useState<{
     sessions: BrowseStudySession[];
     loading: boolean;
@@ -121,7 +124,10 @@ export default function BrowseSessions({
     going: session.members[0].count,
     capacity: session.maxSize,
   }));
-  const matchingSessions = filterSessions(sessions, courses, filters);
+  const matchingSessions = sortSessions(
+    filterSessions(sessions, courses, filters),
+    sort,
+  );
   const unscheduledCount = sessions.filter(
     (session) => !session.startsAt,
   ).length;
@@ -157,8 +163,14 @@ export default function BrowseSessions({
       <section className="feed">
         <div className="page-heading">
           <h1>Recommended for you</h1>
-          <select aria-label="Sort sessions (preview only)" disabled>
-            <option>Soonest first</option>
+          <select
+            aria-label="Sort sessions"
+            value={sort}
+            onChange={(event) => setSort(event.target.value as SessionSort)}
+          >
+            <option value="soonest">Soonest first</option>
+            <option value="course">Course (A–Z)</option>
+            <option value="spots">Available spots (most first)</option>
           </select>
         </div>
         {feed.loading ? (

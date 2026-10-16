@@ -1,20 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import type useAuthSession from "../hooks/useAuthSession";
+import { fetchStudySession, updateSessionMembership } from "../api/sessions";
+import type { SessionPerson, StudySessionDetails } from "../api/sessions";
 import { formatSessionDate } from "../utils/formatSessionDate";
-import type { FormEvent } from "react";
-import type { DemoProfile } from "../data/demoAuth";
-import { getPublicProfile, toPublicProfile } from "../data/publicProfiles";
 import type { PublicProfile } from "../data/publicProfiles";
 import AttendeeProfile from "../components/AttendeeProfile";
-import type { SessionMember } from "../data/localSessions";
-import {
-  getSessions,
-  getSessionMembers,
-  getChatMessages,
-  isSessionMember,
-  joinSession,
-  leaveSession,
-  sendChatMessage,
-} from "../data/localSessions";
+import SessionChat from "../components/SessionChat";
 
 function ProfileLinkIcon() {
   return (
@@ -33,120 +24,205 @@ function ProfileLinkIcon() {
   );
 }
 
-function readState(id: string) {
-  const session = getSessions().find((item) => item.id === id);
-  return {
-    session,
-    members: session ? getSessionMembers(session) : [],
-    messages: getChatMessages(id),
-  };
-}
-
 export default function SessionDetails({
   id,
-  profile,
+  auth,
 }: {
   id: string;
-  profile: DemoProfile | null;
+  auth: ReturnType<typeof useAuthSession>;
 }) {
-  const [state, setState] = useState(() => readState(id));
+  const userId = auth.session?.user.id;
+  const accessToken = auth.session?.access_token;
+  const [revision, setRevision] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [membershipError, setMembershipError] = useState("");
+  const [membershipStatus, setMembershipStatus] = useState("");
+  const operation = useRef(false);
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
+  const [state, setState] = useState<{
+    owner: string;
+    id: string;
+    session: StudySessionDetails | null;
+    loading: boolean;
+    error: string;
+  }>({ owner: "", id: "", session: null, loading: true, error: "" });
   const [selectedProfile, setSelectedProfile] = useState<{
     profile: PublicProfile;
-    host?: boolean;
+    host: boolean;
   } | null>(null);
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState("");
-  const busyRef = useRef(false);
-  const messagesRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const refresh = () => setState(readState(id));
-    window.addEventListener("storage", refresh);
-    return () => window.removeEventListener("storage", refresh);
-  }, [id]);
-  useEffect(() => {
-    if (messagesRef.current)
-      messagesRef.current.scrollTop = messagesRef.current.scrollHeight;
-  }, [state.messages.length]);
+    if (!userId || !accessToken) return;
+    const controller = new AbortController();
+    setState({ owner: userId, id, session: null, loading: true, error: "" });
+    setSelectedProfile(null);
+    void fetchStudySession(
+      { access_token: accessToken, user: { id: userId } },
+      id,
+      controller.signal,
+    ).then(
+      (session) => {
+        if (!controller.signal.aborted)
+          setState({ owner: userId, id, session, loading: false, error: "" });
+      },
+      (cause: unknown) => {
+        if (!controller.signal.aborted)
+          setState({
+            owner: userId,
+            id,
+            session: null,
+            loading: false,
+            error:
+              cause instanceof Error
+                ? cause.message
+                : "Unable to load session details.",
+          });
+      },
+    );
+    return () => controller.abort();
+  }, [id, userId, accessToken, revision]);
 
-  const { session, members, messages } = state;
-  const joined =
-    !!session && !!profile && isSessionMember(session, profile.email);
-  const host =
-    !!profile &&
-    session?.creatorEmail?.toLowerCase() === profile.email.toLowerCase();
-  const started =
-    !!session && new Date(session.startsAt).getTime() <= Date.now();
-
-  function viewProfile(member: SessionMember) {
-    const isSelf =
-      !!profile && member.email?.toLowerCase() === profile.email.toLowerCase();
-    const publicProfile = isSelf
-      ? toPublicProfile(profile)
-      : getPublicProfile(member.email);
+  function viewProfile(person: SessionPerson) {
     setSelectedProfile({
-      profile: publicProfile ?? {
-        name: member.name,
-        pronouns: "",
-        year: "",
-        major: "",
+      host: person.id === state.session?.creatorID,
+      profile: {
+        name: person.name?.trim() || "Student",
+        pronouns: person.pronouns ?? "",
+        major: person.major ?? "",
+        year: person.year ?? "",
         courses: [],
       },
-      host: member.host,
     });
   }
-
-  async function act(action: "join" | "leave" | "send") {
-    if (busyRef.current) return;
-    busyRef.current = true;
+  async function changeMembership(action: "join" | "leave") {
+    if (!auth.session || operation.current) return;
+    const credentials = auth.session;
+    operation.current = true;
     setBusy(true);
-    setError("");
-    setStatus("");
+    setMembershipError("");
+    setMembershipStatus("");
     try {
-      if (action === "join") await joinSession(id);
-      else if (action === "leave") await leaveSession(id);
-      else {
-        await sendChatMessage(id, message);
-        setMessage("");
+      await updateSessionMembership(credentials, id, action);
+      if (!active.current) return;
+      setMembershipStatus(
+        action === "join" ? "You joined the session." : "You left the session.",
+      );
+      try {
+        const details = await fetchStudySession(credentials, id);
+        if (active.current)
+          setState({
+            owner: credentials.user.id,
+            id,
+            session: details,
+            loading: false,
+            error: "",
+          });
+      } catch {
+        if (active.current)
+          setMembershipError(
+            "Your membership was saved, but details could not be refreshed. Refresh to see the latest status.",
+          );
       }
-      setState(readState(id));
-      setStatus(
-        action === "join"
-          ? "You joined the session."
-          : action === "leave"
-            ? "You left the session."
-            : "Message sent.",
-      );
     } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : "Unable to save. Please try again.",
-      );
+      if (active.current)
+        setMembershipError(
+          cause instanceof Error
+            ? cause.message
+            : "Unable to update your membership.",
+        );
     } finally {
-      busyRef.current = false;
-      setBusy(false);
+      operation.current = false;
+      if (active.current) setBusy(false);
     }
   }
-
-  function handleSend(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    void act("send");
-  }
+  const back = (
+    <a className="back-link" href="/sessions">
+      ‹ Back to sessions
+    </a>
+  );
+  if (auth.loading)
+    return (
+      <section className="page">
+        {back}
+        <p role="status">Checking your account…</p>
+      </section>
+    );
+  if (auth.error)
+    return (
+      <section className="page">
+        {back}
+        <p role="alert">{auth.error}</p>
+      </section>
+    );
+  if (!auth.session)
+    return (
+      <section className="page">
+        {back}
+        <h1>Log in to view this session</h1>
+        <a className="button" href="/login">
+          Log in
+        </a>
+      </section>
+    );
+  if (state.owner !== userId || state.id !== id || state.loading)
+    return (
+      <section className="page">
+        {back}
+        <p role="status">Loading session details…</p>
+      </section>
+    );
+  if (state.error)
+    return (
+      <section className="page">
+        {back}
+        <p role="alert">{state.error}</p>
+        <button
+          className="button button-outline"
+          onClick={() => setRevision((value) => value + 1)}
+        >
+          Retry
+        </button>
+      </section>
+    );
+  const session = state.session;
   if (!session)
     return (
       <section className="page">
+        {back}
         <h1>Session not found</h1>
-        <a href="/sessions">Back to sessions</a>
       </section>
     );
+  const host = session.creatorID === userId;
+  const joined = session.members.some((member) => member.userID === userId);
+  const started =
+    !!session.startsAt && Date.parse(session.startsAt) <= Date.now();
+  const full =
+    session.maxSize !== null && session.members.length >= session.maxSize;
+  const closed =
+    session.status === null || !["open", "full"].includes(session.status);
+  const unavailable =
+    !session.startsAt || session.maxSize === null || session.maxSize < 2;
+  const title =
+    session.title?.trim() || session.topic?.trim() || "Untitled session";
+  const course =
+    [session.course?.department, session.course?.number]
+      .filter(Boolean)
+      .join(" ") || "Course unavailable";
+  const members = [...session.members].sort(
+    (a, b) =>
+      Number(b.userID === session.creatorID) -
+      Number(a.userID === session.creatorID),
+  );
+  const hostName = session.host?.name?.trim() || "Host unavailable";
 
   return (
     <section className="page">
-      <a className="back-link" href="/sessions">
-        ‹ Back to sessions
-      </a>
+      {back}
       <div className="detail-layout">
         <div>
           <p className="preview-note">
@@ -156,167 +232,151 @@ export default function SessionDetails({
                 ? "You’re in!"
                 : "Find your next study group."}
           </p>
-          <span className="badge course-badge">{session.course}</span>
-          <h1>{session.topic}</h1>
+          <span className="badge course-badge">{course}</span>
+          {session.isVirtual !== null && (
+            <span className="badge">
+              {session.isVirtual ? "Virtual" : "In person"}
+            </span>
+          )}
+          <h1>{title}</h1>
           <dl className="session-facts">
+            {session.topic?.trim() && session.topic.trim() !== title && (
+              <div>
+                <dt>Topic</dt>
+                <dd>{session.topic}</dd>
+              </div>
+            )}
             <div>
               <dt>When</dt>
               <dd>
-                <time dateTime={session.startsAt}>
-                  {formatSessionDate(session.startsAt)}
-                </time>
+                {session.startsAt ? (
+                  <time dateTime={session.startsAt}>
+                    {formatSessionDate(session.startsAt)}
+                  </time>
+                ) : (
+                  "Date not provided."
+                )}
               </dd>
             </div>
             <div>
               <dt>Where</dt>
-              <dd>{session.location}</dd>
+              <dd>
+                {session.location?.trim() ||
+                  (session.isVirtual ? "Virtual" : "Location not provided.")}
+              </dd>
             </div>
             <div>
               <dt>Host</dt>
               <dd>
-                <button
-                  className="attendee-name"
-                  type="button"
-                  aria-label={`View ${session.host}'s profile`}
-                  onClick={() => viewProfile(members[0])}
-                >
-                  {session.host}
-                  <ProfileLinkIcon />
-                </button>
+                {session.host ? (
+                  <button
+                    className="attendee-name"
+                    type="button"
+                    aria-label={`View ${hostName}'s profile`}
+                    onClick={() => viewProfile(session.host!)}
+                  >
+                    {hostName}
+                    <ProfileLinkIcon />
+                  </button>
+                ) : (
+                  hostName
+                )}
               </dd>
             </div>
           </dl>
           <p className="description">
-            {session.details ??
-              "Bring your notes and questions. We’ll work through practice problems together."}
+            {session.description?.trim() || "No additional details provided."}
           </p>
+          {session.status && (
+            <p className="muted small">Session status: {session.status}</p>
+          )}
           <h2 className="eyebrow">
-            Going · {session.going} of {session.capacity}
+            Going · {members.length}
+            {session.maxSize !== null ? ` of ${session.maxSize}` : ""}
           </h2>
-          <p className="muted small">Select a name to view their profile.</p>
-          <ul className="members">
-            {members.map((member) => (
-              <li key={member.id}>
-                <button
-                  className="attendee-name"
-                  type="button"
-                  aria-label={`View ${member.name}'s profile`}
-                  onClick={() => viewProfile(member)}
-                >
-                  {member.name}
-                  <ProfileLinkIcon />
-                </button>
-                {member.host ? " (host)" : ""}
-                {member.email?.toLowerCase() === profile?.email.toLowerCase()
-                  ? " · You"
-                  : ""}
-              </li>
-            ))}
-          </ul>
+          {members.length > 0 ? (
+            <>
+              <p className="muted small">
+                Select a name to view their profile.
+              </p>
+              <ul className="members">
+                {members.map((member) => (
+                  <li key={member.userID}>
+                    {member.profile ? (
+                      <button
+                        className="attendee-name"
+                        type="button"
+                        aria-label={`View ${member.profile.name?.trim() || "Student"}'s profile`}
+                        onClick={() => viewProfile(member.profile!)}
+                      >
+                        {member.profile.name?.trim() || "Student"}
+                        <ProfileLinkIcon />
+                      </button>
+                    ) : (
+                      "Student"
+                    )}
+                    {member.userID === session.creatorID ? " (host)" : ""}
+                    {member.userID === userId ? " · You" : ""}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p className="muted small">No members are listed.</p>
+          )}
           <div className="actions">
-            {!profile ? (
-              <a className="button" href="/login">
-                Log in to join
-              </a>
-            ) : host ? (
-              <button className="button" disabled>
-                You’re hosting
-              </button>
-            ) : joined ? (
-              <button
-                className="button button-outline"
-                disabled={busy}
-                onClick={() => void act("leave")}
-              >
-                Leave session
-              </button>
-            ) : (
-              <button
-                className="button"
-                disabled={busy || started || session.going >= session.capacity}
-                onClick={() => void act("join")}
-              >
-                {started
-                  ? "Session has started"
-                  : session.going >= session.capacity
-                    ? "Session full"
-                    : "Join session"}
-              </button>
-            )}
+            <button
+              className={`button${joined && !host ? " button-outline" : ""}`}
+              disabled={
+                busy ||
+                host ||
+                (!joined && (started || closed || full || unavailable))
+              }
+              onClick={() => void changeMembership(joined ? "leave" : "join")}
+            >
+              {host
+                ? "You’re hosting"
+                : busy
+                  ? joined
+                    ? "Leaving…"
+                    : "Joining…"
+                  : joined
+                    ? "Leave session"
+                    : started
+                      ? "Session has started"
+                      : closed
+                        ? "Session closed"
+                        : full
+                          ? "Session full"
+                          : unavailable
+                            ? "Session unavailable"
+                            : "Join session"}
+            </button>
             <button className="button button-outline" disabled>
               Add to calendar
             </button>
           </div>
-          {status && <p role="status">{status}</p>}
-          {error && <p role="alert">{error}</p>}
-          <p className="muted small">
-            Membership and chat are saved in this browser.
-          </p>
-        </div>
-        <section className="chat-panel" aria-label="Group chat">
-          <div className="page-heading">
-            <h2>Group chat</h2>
-            <span className="muted small">{session.going} members</span>
-          </div>
-          {joined ? (
+          {membershipStatus && <p role="status">{membershipStatus}</p>}
+          {membershipError && (
             <>
-              <div
-                className="chat-messages"
-                ref={messagesRef}
-                role="log"
-                aria-label="Messages"
-                aria-live="polite"
+              <p role="alert">{membershipError}</p>
+              <button
+                className="button button-outline"
+                disabled={busy}
+                onClick={() => setRevision((value) => value + 1)}
               >
-                {messages.length === 0 && (
-                  <p className="muted small">
-                    No messages yet. Start the conversation.
-                  </p>
-                )}
-                {messages.map((item) => (
-                  <div
-                    key={item.id}
-                    className={`chat-bubble${item.email.toLowerCase() === profile?.email.toLowerCase() ? " chat-own" : ""}`}
-                  >
-                    <span>
-                      {item.name} ·{" "}
-                      <time dateTime={item.sentAt}>
-                        {new Date(item.sentAt).toLocaleString(undefined, {
-                          month: "short",
-                          day: "numeric",
-                          hour: "numeric",
-                          minute: "2-digit",
-                        })}
-                      </time>
-                    </span>
-                    <p>{item.text}</p>
-                  </div>
-                ))}
-              </div>
-              <form className="chat-compose" onSubmit={handleSend}>
-                <input
-                  placeholder="Type a message…"
-                  aria-label="Message"
-                  value={message}
-                  disabled={busy}
-                  onChange={(event) => setMessage(event.target.value)}
-                />
-                <button
-                  className="button"
-                  type="submit"
-                  disabled={busy || !message.trim()}
-                >
-                  Send
-                </button>
-              </form>
+                Refresh details
+              </button>
             </>
-          ) : (
-            <p className="muted">
-              {profile
-                ? "Join this session to view and send messages."
-                : "Log in and join this session to use group chat."}
-            </p>
           )}
-        </section>
+        </div>
+        <SessionChat
+          key={`${id}/${userId}/${joined}`}
+          sessionID={id}
+          auth={auth.session}
+          isMember={joined}
+          memberCount={members.length}
+        />
       </div>
       {selectedProfile && (
         <AttendeeProfile
