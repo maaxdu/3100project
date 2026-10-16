@@ -2,19 +2,22 @@ import { useId, useState } from "react";
 import type { Course } from "../data/courses";
 import { subjects } from "../data/subjects";
 import SubjectSelect from "./SubjectSelect";
+import SearchableSelect from "./SearchableSelect";
 
 export default function CourseEditor({
-  courses,
-  onChange,
+  onAdd,
+  busy,
+  disabled,
   catalog,
   enrolledCourses,
 }: {
-  courses: Course[];
-  onChange: (courses: Course[]) => void;
+  onAdd: (course: Course) => Promise<boolean>;
+  busy: boolean;
+  disabled: boolean;
   catalog: Course[];
   enrolledCourses: Course[];
 }) {
-  const listId = useId();
+  const feedbackId = useId();
   const [subject, setSubject] = useState("");
   const [number, setNumber] = useState("");
   const [error, setError] = useState("");
@@ -35,94 +38,90 @@ export default function CourseEditor({
     .sort((a, b) =>
       a.number.localeCompare(b.number, undefined, { numeric: true }),
     );
+  const numberOptions = [
+    ...new Set(
+      (subject ? availableCourses : catalog)
+        .map((course) => course.number)
+        .filter(Boolean),
+    ),
+  ]
+    .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+    .map((value) => ({ value, label: value }));
+  const matches = availableCourses.filter(
+    (course) => course.number.toLowerCase() === number.trim().toLowerCase(),
+  );
+  const matchedCourse =
+    subject && number.trim() && matches.length === 1 ? matches[0] : null;
+  const invalidCourse =
+    !!subject && !!number.trim() && !disabled && matches.length === 0;
 
-  function addCourse() {
-    const matches = availableCourses.filter(
-      (course) => course.number.toLowerCase() === number.trim().toLowerCase(),
-    );
-    if (matches.length !== 1) {
+  async function addCourse() {
+    if (busy || disabled) return;
+    if (!matchedCourse) {
       setError(
         matches.length > 1
           ? "Multiple catalog records match this course. Please contact the project team."
-          : "Choose a subject and a course number available in the catalog.",
+          : invalidCourse
+            ? ""
+            : "Choose a subject and course number.",
       );
       return;
     }
-    const course = matches[0];
-    if (
-      [...courses, ...enrolledCourses].some((item) => item.id === course.id)
-    ) {
+    const course = matchedCourse;
+    if (enrolledCourses.some((item) => item.id === course.id)) {
       setError("This course is already added.");
       return;
     }
-    onChange([...courses, course]);
-    setNumber("");
     setError("");
+    if (await onAdd(course)) setNumber("");
   }
 
   return (
-    <fieldset>
-      <legend>Add courses</legend>
-      <div className="form-fields">
-        <div className="form-row">
+    <form
+      className="course-editor"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void addCourse();
+      }}
+    >
+      <fieldset disabled={busy || disabled}>
+        <legend>Add courses</legend>
+        <div className="course-inputs">
           <SubjectSelect
             value={subject}
             options={availableSubjects}
             onChange={(value) => {
               setSubject(value);
-              setNumber("");
               setError("");
             }}
           />
-          <label>
-            Course number
-            <input
-              type="text"
-              list={listId}
-              value={number}
-              placeholder="e.g. 202"
-              onChange={(event) => {
-                setNumber(event.target.value);
-                setError("");
-              }}
-            />
-            <datalist id={listId}>
-              {availableCourses.map((course) => (
-                <option key={course.id} value={course.number} />
-              ))}
-            </datalist>
-          </label>
+          <SearchableSelect
+            label="Course number"
+            value={number}
+            options={numberOptions}
+            placeholder="Search or type a number…"
+            allowCustomValue
+            invalid={invalidCourse}
+            describedBy={feedbackId}
+            onChange={(value) => {
+              setNumber(value);
+              setError("");
+            }}
+          />
         </div>
-      </div>
-      <button
-        className="button button-outline"
-        type="button"
-        onClick={addCourse}
-      >
-        Add course
-      </button>
-      {error && <p role="alert">{error}</p>}
-      <ul className="course-list">
-        {courses.map((course) => (
-          <li key={course.id}>
-            <span>{course.code}</span>
-            <button
-              className="button button-outline"
-              type="button"
-              aria-label={`Remove ${course.code}`}
-              onClick={() => {
-                onChange(courses.filter((item) => item.id !== course.id));
-                setError("");
-              }}
-            >
-              Remove
-            </button>
-          </li>
-        ))}
-      </ul>
-      {courses.length === 0 && (
-        <p className="muted small">No new courses selected.</p>
-      )}
-    </fieldset>
+        <div id={feedbackId} className="course-feedback" aria-live="polite">
+          {matchedCourse && (
+            <p className="course-title">
+              {matchedCourse.title?.trim() || "Course title unavailable."}
+            </p>
+          )}
+          {invalidCourse && <p className="muted small">Not a valid course.</p>}
+        </div>
+        <button className="button button-outline" type="submit">
+          {busy ? "Adding course…" : "Add course"}
+        </button>
+        {error && <p role="alert">{error}</p>}
+      </fieldset>
+    </form>
   );
 }

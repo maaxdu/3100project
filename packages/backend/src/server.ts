@@ -75,6 +75,84 @@ app.get("/", (_req, res) => {
   res.send("StudySync API is running successfully!");
 });
 
+app.get("/api/notifications", requireAuth, async (_req, res) => {
+  res.set("Cache-Control", "no-store");
+  try {
+    const { data, error } = await supabase.rpc("fetch_session_notifications", {
+      p_user_id: res.locals.userId,
+    });
+    if (error) {
+      res.status(error.code === "PGRST202" ? 503 : 500).json({
+        error:
+          error.code === "PGRST202"
+            ? "Notifications are not configured yet. Apply the notifications migration."
+            : "Unable to fetch notifications.",
+        code:
+          error.code === "PGRST202"
+            ? "NOTIFICATION_SCHEMA_MISSING"
+            : "NOTIFICATIONS_FAILED",
+      });
+      return;
+    }
+    if (
+      !data ||
+      !Array.isArray(data.notifications) ||
+      !Number.isInteger(data.unreadCount) ||
+      data.unreadCount < 0
+    ) {
+      res.status(500).json({ error: "Unable to fetch notifications." });
+      return;
+    }
+    res.json(data);
+  } catch {
+    res.status(500).json({ error: "Unable to fetch notifications." });
+  }
+});
+
+app.patch("/api/notifications/:id/read", requireAuth, async (req, res) => {
+  const id = req.params.id;
+  if (
+    typeof id !== "string" ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      id,
+    ) ||
+    (req.body &&
+      (typeof req.body !== "object" ||
+        Array.isArray(req.body) ||
+        Object.keys(req.body).length))
+  ) {
+    res.status(400).json({
+      error: "Provide a valid notification ID without identity overrides.",
+    });
+    return;
+  }
+  res.set("Cache-Control", "no-store");
+  try {
+    const { data, error } = await supabase
+      .from("notification")
+      .update({ read: true })
+      .eq("id", id)
+      .eq("userID", res.locals.userId)
+      .select("id,read")
+      .maybeSingle();
+    if (error) {
+      res
+        .status(500)
+        .json({ error: "Unable to mark this notification as read." });
+      return;
+    }
+    if (!data) {
+      res.status(404).json({ error: "Notification not found." });
+      return;
+    }
+    res.json(data);
+  } catch {
+    res
+      .status(500)
+      .json({ error: "Unable to mark this notification as read." });
+  }
+});
+
 // Preserve the array response shape, scoped to the caller's own profile.
 // public.user.id must match the corresponding Supabase Auth user ID.
 app.get("/api/users", requireAuth, async (_req, res) => {
@@ -174,11 +252,12 @@ app.get("/api/courses", requireAuth, async (_req, res) => {
       id: string;
       department: string | null;
       number: string | null;
+      title: string | null;
     }[] = [];
     while (true) {
       const { data, error, count } = await supabase
         .from("course")
-        .select("id,department,number", { count: "exact" })
+        .select("id,department,number,title", { count: "exact" })
         .order("id")
         .range(courses.length, courses.length + 999);
       if (
@@ -242,6 +321,42 @@ app.post("/api/courses/enrolled", requireAuth, async (req, res) => {
     res.json({ courseIDs });
   } catch {
     res.status(500).json({ error: "Unable to save your enrolled courses." });
+  }
+});
+
+// Remove only the caller's enrollment, retaining the catalog and session memberships.
+app.delete("/api/courses/enrolled/:courseID", requireAuth, async (req, res) => {
+  const courseID = req.params.courseID;
+  if (
+    typeof courseID !== "string" ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      courseID,
+    ) ||
+    (req.body &&
+      (typeof req.body !== "object" ||
+        Array.isArray(req.body) ||
+        Object.keys(req.body).length > 0))
+  ) {
+    res
+      .status(400)
+      .json({ error: "Provide a valid course ID without identity overrides." });
+    return;
+  }
+  res.set("Cache-Control", "no-store");
+  try {
+    const { error } = await supabase
+      .from("userCourse")
+      .delete()
+      .eq("userID", res.locals.userId)
+      .eq("courseID", courseID.toLowerCase());
+    if (error) {
+      res.status(500).json({ error: "Unable to remove your enrolled course." });
+      return;
+    }
+    // Already absent enrollments succeed, making a retry harmless.
+    res.status(204).end();
+  } catch {
+    res.status(500).json({ error: "Unable to remove your enrolled course." });
   }
 });
 
@@ -557,6 +672,93 @@ app.post(
     }
   },
 );
+
+const manageSession: RequestHandler = async (req, res) => {
+  const id = req.params.id;
+  if (
+    typeof id !== "string" ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
+  ) {
+    res.status(400).json({ error: "Provide a valid database session ID." });
+    return;
+  }
+  const action =
+    req.method === "PUT"
+      ? "edit"
+      : req.method === "DELETE"
+        ? "delete"
+        : "cancel";
+  const parsed = action === "edit" ? parseSessionInput(req.body) : null;
+  if (parsed && !parsed.data) {
+    res.status(400).json({ error: parsed.error });
+    return;
+  }
+  if (
+    action !== "edit" &&
+    req.body &&
+    (typeof req.body !== "object" ||
+      Array.isArray(req.body) ||
+      Object.keys(req.body).length)
+  ) {
+    res
+      .status(400)
+      .json({ error: "Identity and status overrides are not allowed." });
+    return;
+  }
+  res.set("Cache-Control", "no-store");
+  try {
+    const { data, error } = await supabase.rpc("manage_study_session", {
+      p_session_id: id,
+      p_actor_id: res.locals.userId,
+      p_action: action,
+      p_details: parsed?.data ?? null,
+    });
+    if (error) {
+      const failures: Record<string, [number, string]> = {
+        PT403: [403, "Only the host can manage this session."],
+        PT404: [404, "Session not found."],
+        PT409: [409, "Check your course enrollment and refresh the session."],
+        PT412: [409, "Group size cannot be smaller than current attendance."],
+        "22023": [400, "Check your session details."],
+        "22P02": [400, "Check your session details."],
+        "23503": [
+          409,
+          "The session has related records that could not be updated. Please refresh.",
+        ],
+        PGRST202: [
+          503,
+          "Session management is not configured yet. Apply the session management migration.",
+        ],
+      };
+      const failure = failures[error.code];
+      res.status(failure?.[0] ?? 500).json({
+        error: failure?.[1] ?? "Unable to manage this session.",
+        code:
+          error.code === "PGRST202"
+            ? "SESSION_MANAGEMENT_SCHEMA_MISSING"
+            : "SESSION_MANAGEMENT_FAILED",
+      });
+      return;
+    }
+    if (
+      !data ||
+      data.id?.toLowerCase() !== id.toLowerCase() ||
+      (action !== "edit"
+        ? data.deleted !== true
+        : !(data.status === null || typeof data.status === "string"))
+    ) {
+      res.status(500).json({ error: "Unable to confirm the session change." });
+      return;
+    }
+    if (action !== "edit") res.status(204).end();
+    else res.json(data);
+  } catch {
+    res.status(500).json({ error: "Unable to manage this session." });
+  }
+};
+app.put("/api/sessions/:id", requireAuth, manageSession);
+app.post("/api/sessions/:id/cancel", requireAuth, manageSession);
+app.delete("/api/sessions/:id", requireAuth, manageSession);
 
 // One RPC inserts both the session and creator membership in one transaction.
 app.post("/api/sessions", requireAuth, async (req, res) => {

@@ -5,6 +5,7 @@ export type Course = {
   code: string;
   subject: string;
   number: string;
+  title?: string | null;
 };
 
 export function createCourse(subject: string, number: string): Course | null {

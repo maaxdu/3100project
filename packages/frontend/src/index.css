@@ -108,6 +108,7 @@ fieldset {
 }
 .navbar nav {
   display: flex;
+  margin-left: auto;
   align-items: center;
   gap: 22px;
 }
@@ -156,6 +157,99 @@ fieldset {
   width: 38px;
   height: 38px;
   flex-shrink: 0;
+}
+
+.notifications {
+  position: relative;
+  flex-shrink: 0;
+}
+.notification-bell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: var(--navy);
+}
+.notification-bell:hover,
+.notification-bell[aria-expanded="true"] {
+  background: #e5eff9;
+}
+.notification-count {
+  position: absolute;
+  top: -3px;
+  right: -5px;
+  min-width: 18px;
+  padding: 2px 4px;
+  border-radius: 10px;
+  background: var(--peach);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 14px;
+}
+.notification-panel {
+  position: absolute;
+  top: calc(100% + 12px);
+  right: 0;
+  z-index: 50;
+  width: min(360px, calc(100vw - 72px));
+  max-height: min(520px, 70vh);
+  overflow-y: auto;
+  border: 2px solid var(--border);
+  border-radius: 10px;
+  background: white;
+  box-shadow: 0 8px 24px #253f6526;
+}
+.notification-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px;
+}
+.notification-heading h2 {
+  margin: 0;
+}
+.notification-refresh,
+.notification-actions {
+  font-size: 12px;
+}
+.notification-refresh,
+.notification-actions button,
+.notification-actions a {
+  color: var(--navy);
+  font-weight: 700;
+}
+.notification-status {
+  margin: 0;
+  padding: 0 16px 16px;
+  font-size: 13px;
+}
+.notification-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.notification-list li {
+  padding: 16px;
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.notification-list p {
+  font-size: 14px;
+  margin: 0 0 8px;
+  white-space: pre-line;
+}
+.notification-unread {
+  background: #e5eff9;
+}
+.notification-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 12px;
 }
 main {
   min-height: calc(100vh - 150px);
@@ -362,6 +456,29 @@ legend,
 .course-badge {
   background: #d3e4f6;
   margin-bottom: 12px;
+}
+.enrolled-course-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 10px;
+}
+.course-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 4px;
+  color: var(--navy);
+}
+.course-remove:hover:not(:disabled) {
+  background: #b9d3ee;
+}
+.course-remove:disabled {
+  opacity: 0.5;
+  cursor: wait;
 }
 .session-facts {
   font-size: 14px;
@@ -720,9 +837,45 @@ textarea {
   color: var(--muted);
 }
 
+.course-inputs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.course-feedback {
+  margin: 12px 0 16px;
+}
+.course-feedback p {
+  margin: 0;
+}
+.course-title {
+  color: var(--navy);
+  font-weight: 600;
+}
+@media (max-width: 480px) {
+  .course-inputs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .session-form {
   width: 100%;
   max-width: 720px;
+}
+.session-form .form-row {
+  align-items: start;
+}
+.session-form .form-fields input,
+.session-form .form-fields select {
+  height: 44px;
+  line-height: 20px;
+}
+.time-picker > legend {
+  font-size: 12px;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--navy);
+  margin-bottom: 8px;
 }
 .time-selects {
   display: grid;
@@ -730,6 +883,7 @@ textarea {
   background: white;
   border: 2px solid var(--border);
   border-radius: 7px;
+  height: 44px;
 }
 .time-selects label {
   gap: 0;
@@ -743,6 +897,9 @@ textarea {
   border: 0;
   background: transparent;
 }
+.session-form .time-selects select {
+  height: 100%;
+}
 .time-part-label {
   position: absolute;
   width: 1px;
@@ -751,9 +908,6 @@ textarea {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
-}
-.time-hint {
-  margin: 8px 0 0;
 }
 
 .chat-messages {

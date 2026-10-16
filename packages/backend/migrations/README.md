@@ -61,6 +61,8 @@ Session creation is wired to the existing frontend form using real enrolled-cour
 
 `POST /api/courses/enrolled` requires Auth and accepts only `{ "courseIDs": ["<course UUID>"] }`. IDs are validated, normalized, and deduplicated. Express supplies `userID` exclusively from `res.locals.userId`. One upsert into `userCourse` uses `onConflict: "userID,courseID"` and `ignoreDuplicates: true`, making the batch atomic and retries idempotent. Success returns HTTP 200 and `{ courseIDs }`. Missing profile/course foreign keys return a safe 409; other failures return a safe 500. Identity overrides are rejected. This uses the existing schema with no migration or RLS changes, and does not delete existing enrollments or create catalog courses.
 
+`DELETE /api/courses/enrolled/:courseID` requires Auth and a valid course UUID. It deletes only the `userCourse` row matching that course and `res.locals.userId`. Identity overrides in the body are rejected. Success returns 204, including already-absent enrollments; database failures return a safe 500. This does not delete catalog rows or modify session memberships, and requires no migration.
+
 ## Session reads
 
 `GET /api/sessions` uses the same `requireAuth` token validation. It returns an array ordered by `startsAt`, with unscheduled legacy rows last. Each row contains `id`, `courseID`, `title`, `topic`, `startsAt`, `isVirtual`, `maxSize`, `course: { id, department, number }`, `host: { name }`, and `members: [{ count }]`. Nullable legacy columns and missing course/host relations remain nullable. Emails and individual member IDs are not selected. Errors return generic messages, and responses use `Cache-Control: no-store`.
@@ -107,3 +109,33 @@ No additional migration is required for chat: the existing `message` table and `
 - `POST /api/sessions/:id/messages` accepts only `{ "content": "Your message" }`. It rejects blank content and client-supplied identity/timestamp fields. Express sets `senderID` from the validated Auth user, `sessionID` from the validated route UUID, and `sentAt` to server UTC time; the database generates `id`. Success returns HTTP 201 and the saved message with its sender name.
 
 Both endpoints use `requireAuth` and explicitly verify a matching `sessionMember(sessionID, userID)` row before accessing messages through the service-role client. Nonmembers receive 403; invalid IDs/body receive 400; changed foreign keys return 409; database failures return safe 500 messages. The frontend refreshes through Express every five seconds while chat is mounted. No new grants, RLS policies, or Realtime publication changes are introduced.
+
+## Host session management
+
+Review and run [20261016_manage_study_sessions.sql](./20261016_manage_study_sessions.sql) after the creation and membership migrations. Rerun the updated file if an earlier version was already applied: cancellation now means permanent removal, just like deletion. Applying the migration only defines/replaces the service-role-only function and does not delete existing rows.
+
+- `PUT /api/sessions/:id` accepts the same validated fields as creation. The transaction locks the session row, verifies `creatorID` against the server-supplied Auth user ID, checks enrollment when changing courses, and prevents capacity from dropping below current attendance. The same session lock serializes edits with joins. Existing members/messages and creator identity are retained. Open/full status updates with capacity; other legacy statuses are preserved.
+- `POST /api/sessions/:id/cancel` and `DELETE /api/sessions/:id` are aliases for permanent removal and return 204. The host-only transaction removes the session's messages and memberships before deleting the session. Any failure rolls back all three operations. Neither endpoint accepts client identity/status overrides.
+
+The interface exposes one Cancel session action with a confirmation explaining permanent removal, plus Edit session. There is no separate soft-cancel action. Non-host calls return 403; missing sessions return 404; attendance/enrollment conflicts return 409; a missing function returns 503 with `SESSION_MANAGEMENT_SCHEMA_MISSING`. Existing `requireAuth`, RLS policies, table grants, and Auth configuration remain unchanged. Run `node packages/backend/scripts/check-session-schema.mjs` after applying the migration.
+
+## Session notifications
+
+Review and apply [20261016_session_notifications.sql](./20261016_session_notifications.sql) **after** the management migration. It adds nullable `notification.sessionID` and `dedupeKey`, a partial unique index per recipient/reminder key, an edit trigger, and a service-role-only read/reminder function. It replaces `manage_study_session` with the same host-only edit/removal behavior plus transactional cancellation notices. Run this migration last; rerunning the older management definition afterward would remove cancellation-notice generation. No Auth configuration, existing session records, RLS policies, or table grants are changed.
+
+The edit trigger compares course, title/topic/description, schedule, format, size, and location. Genuine changes notify current members except the creator; no-op or attendance/status-only updates do not. Cancellation inserts member notices before deleting memberships/messages/session. A failure rolls back both removal and notices. Existing linked notices are retained with a null session ID, so cancellation history survives without links to deleted sessions.
+
+`fetch_session_notifications(p_user_id uuid)` generates one upcoming reminder for each current membership whose open/full session starts after now and within 24 hours. A session/member key-share lock and partial unique index protect concurrent reminder checks. The reminder key includes the scheduled start, so rescheduling can produce a new reminder for the new start time. Read reminders are never regenerated for the same schedule. Hosts receive upcoming reminders as members. It returns only that recipient's notification display fields and unread count, newest first. Reminder generation occurs when the app checks notifications; no scheduler/email/push delivery is introduced. Historical events are not backfilled.
+
+- `GET /api/notifications` uses `requireAuth` and supplies only `res.locals.userId` to the read/reminder RPC. Client recipient overrides are ignored. A missing RPC returns safe 503 `NOTIFICATION_SCHEMA_MISSING`; other failures return a safe 500.
+- `PATCH /api/notifications/:id/read` validates the notification UUID, rejects body overrides, and updates only the row matching the notification ID **and** the verified user ID. Missing/unowned rows return 404; success returns `{ id, read: true }`. Repeated reads are harmless.
+
+Both responses use `Cache-Control: no-store`. The frontend polls through Express every 30 seconds. Run the read-only schema check after SQL application; it never calls the reminder-generating RPC or retrieves student notifications.
+
+## Detailed notification changes
+
+Run [20261016_notification_change_details.sql](./20261016_notification_change_details.sql) last, after `20261016_session_notifications.sql`. It adds nullable `notification.details` JSONB and replaces the notification functions with snapshot-aware versions, preserving Auth, recipient checks, transactional edits/removals, read status, and reminder timing/deduplication. Applying it does not change existing notices or generate historical events.
+
+Edit notices save `sessionTitle`, `before`, `after`, and a `changes` array of `{ field, old, new }`. Snapshots contain only the public session fields needed to explain changes; course IDs are compared while labels are saved for display. A title/topic rename using the same text is described once. Status-only/no-op writes still generate no notice. Cancellation and reminder notices save `sessionTitle` and scheduled `startsAt`; these remain available after deletion and later edits. The RPC includes the optional `details` in each display row. The database `message` also contains readable change information; the frontend uses saved snapshots to display local dates and natural language. Legacy rows with null details fall back to their original message.
+
+Do not rerun older notification or management definitions after this migration; run the migrations in order so the latest function definitions remain active. The read-only schema script reports a pending change-details migration when the column is absent, without reading student notifications.

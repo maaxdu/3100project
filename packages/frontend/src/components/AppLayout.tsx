@@ -1,14 +1,18 @@
 import type { ReactNode } from "react";
 import ProfileAvatar from "./ProfileAvatar";
+import NotificationsBell from "./NotificationsBell";
+import type { Session } from "@supabase/supabase-js";
 
 export default function AppLayout({
   children,
   search,
   profile,
+  session,
 }: {
   children: ReactNode;
   search?: { value: string; onChange: (value: string) => void };
   profile: { firstName: string } | null;
+  session: Session | null;
 }) {
   const path = window.location.pathname;
   return (
@@ -46,6 +50,9 @@ export default function AppLayout({
           >
             + New session
           </a>
+          {session && (
+            <NotificationsBell key={session.user.id} session={session} />
+          )}
           <a
             className="profile-link"
             href="/profile"

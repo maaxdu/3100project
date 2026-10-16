@@ -315,6 +315,75 @@ export type CreateStudySessionInput = {
   topic?: string | null;
 };
 
+export async function manageStudySession(
+  session: Pick<AuthSession, "access_token" | "user">,
+  id: string,
+  action: "edit" | "cancel" | "delete",
+  input?: CreateStudySessionInput,
+): Promise<void> {
+  if (!session?.access_token || !session.user?.id)
+    throw new Error("Sign in before managing a session.");
+  if (
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
+  )
+    throw new Error("Invalid session ID.");
+  if (action === "edit" && !input) throw new Error("Provide session details.");
+  const base = (
+    import.meta.env.VITE_API_URL ??
+    (import.meta.env.DEV ? "http://localhost:8000" : "")
+  ).replace(/\/+$/, "");
+  const response = await fetch(
+    `${base}/api/sessions/${encodeURIComponent(id)}${action === "cancel" ? "/cancel" : ""}`,
+    {
+      method:
+        action === "edit" ? "PUT" : action === "delete" ? "DELETE" : "POST",
+      headers: {
+        Authorization: `Bearer ${session.access_token}`,
+        ...(action === "edit" ? { "Content-Type": "application/json" } : {}),
+      },
+      ...(action === "edit" ? { body: JSON.stringify(input) } : {}),
+    },
+  );
+  if (!response.ok) {
+    const failure: unknown = await response.json().catch(() => null);
+    if (
+      failure &&
+      typeof failure === "object" &&
+      "code" in failure &&
+      failure.code === "SESSION_MANAGEMENT_SCHEMA_MISSING"
+    )
+      throw new Error(
+        "Session management is not configured yet. Apply the session management migration.",
+      );
+    const messages: Record<number, string> = {
+      400: "Check your session details and future start time.",
+      401: "Your session has expired. Please sign in again.",
+      403: "Only the host can manage this session.",
+      404: "Session not found. It may have been deleted.",
+      409: "Check course enrollment and make sure group size is at least the current attendance. Refresh before retrying.",
+    };
+    throw new Error(
+      messages[response.status] ??
+        "Unable to save the session change. Please try again.",
+    );
+  }
+  if (action !== "edit") {
+    if (response.status !== 204)
+      throw new Error("Refresh to confirm whether the session was deleted.");
+    return;
+  }
+  const result: unknown = await response.json();
+  if (
+    !result ||
+    typeof result !== "object" ||
+    !("id" in result) ||
+    result.id !== id ||
+    !("status" in result) ||
+    !(result.status === null || typeof result.status === "string")
+  )
+    throw new Error("Refresh to confirm the session change.");
+}
+
 // Separate from the local demo model: database courses and users use UUIDs.
 export type StudySession = {
   id: string;

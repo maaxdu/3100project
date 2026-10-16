@@ -67,6 +67,40 @@ async function check() {
   const membershipReady = Boolean(
     schema.paths?.["/rpc/set_study_session_membership"],
   );
+  const managementReady = Boolean(schema.paths?.["/rpc/manage_study_session"]);
+  const notificationsReady =
+    Boolean(schema.paths?.["/rpc/fetch_session_notifications"]) &&
+    [
+      "id",
+      "userID",
+      "type",
+      "message",
+      "read",
+      "createdAt",
+      "sessionID",
+      "dedupeKey",
+    ].every((column) => schema.definitions?.notification?.properties?.[column]);
+  if (!notificationsReady) {
+    console.log(
+      "Notifications schema is pending. Apply packages/backend/migrations/20261016_session_notifications.sql after the management migration.",
+    );
+    process.exitCode = 1;
+  }
+  const notificationDetailsReady =
+    notificationsReady &&
+    Boolean(schema.definitions?.notification?.properties?.details);
+  if (notificationsReady && !notificationDetailsReady) {
+    console.log(
+      "Detailed notification snapshots are pending. Apply packages/backend/migrations/20261016_notification_change_details.sql after the notifications migration.",
+    );
+    process.exitCode = 1;
+  }
+  if (!managementReady) {
+    console.log(
+      "Missing function: manage_study_session. Apply packages/backend/migrations/20261016_manage_study_sessions.sql before testing Edit/Cancel/Delete.",
+    );
+    process.exitCode = 1;
+  }
   if (!membershipReady) {
     console.log(
       "Missing function: set_study_session_membership. Apply packages/backend/migrations/20261014_session_membership.sql before testing Join/Leave.",
@@ -83,6 +117,14 @@ async function check() {
       "id,creatorID,courseID,title,description,topic,location,isVirtual,maxSize,status,startsAt,course:courseID(id,department,number),host:creatorID(id,name,year,major,pronouns),members:sessionMember(userID,joinedAt,profile:userID(id,name,year,major,pronouns))",
     ],
     ["userCourse", "course:courseID(id,department,number)"],
+    ...(notificationsReady
+      ? [
+          [
+            "notification",
+            `id,type,message,read,createdAt,sessionID${notificationDetailsReady ? ",details" : ""}`,
+          ],
+        ]
+      : []),
   ]) {
     const url = new URL(`/rest/v1/${table}`, base);
     url.searchParams.set("select", select);
@@ -98,9 +140,9 @@ async function check() {
     console.log(`Verified ${table} field/relation query with zero rows.`);
   }
   console.log(
-    membershipReady
-      ? "Session reads and membership schema are ready. No database records were read or changed."
-      : "Session read queries are ready; membership migration is pending. No database records were read or changed.",
+    membershipReady && managementReady && notificationDetailsReady
+      ? "Session reads, membership, management, and notifications schema are ready. No database records were read or changed."
+      : "Session read queries are ready; a session function migration is pending. No database records were read or changed.",
   );
 }
 
