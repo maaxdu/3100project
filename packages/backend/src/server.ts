@@ -303,7 +303,9 @@ app.get("/api/sessions/mine", requireAuth, async (_req, res) => {
       res.status(500).json({ error: "Unable to fetch your study sessions." });
       return;
     }
-    const ids = (memberships ?? []).map((row) => row.sessionID);
+    const ids = (memberships ?? []).map(
+      (row: { sessionID: string }) => row.sessionID,
+    );
     const { data, error } = await supabase
       .from("session")
       .select(
