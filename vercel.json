@@ -17,6 +17,10 @@
         "service": "backend"
       }
     },
+    "source": "/(sessions|sessions/.*|my-sessions|login|signup|profile)",
+    "destination": { "service": "frontend", "path": "/index.html" }
+    },
+
     {
       "source": "/(.*)",
       "destination": {
