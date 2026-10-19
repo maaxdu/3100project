@@ -11,21 +11,11 @@
     }
   },
   "rewrites": [
-    {
-      "source": "/api/(.*)",
-      "destination": {
-        "service": "backend"
-      }
-    },
+  { "source": "/api/(.*)", "destination": { "service": "backend" } },
+  {
     "source": "/(sessions|sessions/.*|my-sessions|login|signup|profile)",
     "destination": { "service": "frontend", "path": "/index.html" }
-    },
-
-    {
-      "source": "/(.*)",
-      "destination": {
-        "service": "frontend"
-      }
-    }
-  ]
+  },
+  { "source": "/(.*)", "destination": { "service": "frontend" } }
+]
 }
