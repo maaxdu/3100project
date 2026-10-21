@@ -2,10 +2,21 @@ import { useState } from "react";
 
 export default function SessionTimePicker({
   onChange,
+  initialValue = "",
 }: {
   onChange: (time: string) => void;
+  initialValue?: string;
 }) {
-  const [parts, setParts] = useState({ hour: "", minute: "", period: "" });
+  const [parts, setParts] = useState(() => {
+    if (!/^\d{2}:\d{2}$/.test(initialValue))
+      return { hour: "", minute: "", period: "" };
+    const [hour, minute] = initialValue.split(":");
+    return {
+      hour: String(Number(hour) % 12 || 12),
+      minute,
+      period: Number(hour) >= 12 ? "PM" : "AM",
+    };
+  });
 
   function update(key: keyof typeof parts, value: string) {
     const next = { ...parts, [key]: value };
@@ -19,7 +30,7 @@ export default function SessionTimePicker({
   }
 
   return (
-    <fieldset>
+    <fieldset className="time-picker">
       <legend>Time</legend>
       <div className="time-selects">
         <label>
@@ -47,6 +58,10 @@ export default function SessionTimePicker({
             onChange={(event) => update("minute", event.target.value)}
           >
             <option value="">Minute</option>
+            {parts.minute &&
+              !["00", "10", "20", "30", "40", "50"].includes(parts.minute) && (
+                <option value={parts.minute}>{parts.minute}</option>
+              )}
             {["00", "10", "20", "30", "40", "50"].map((minute) => (
               <option key={minute} value={minute}>
                 {minute}
@@ -68,9 +83,6 @@ export default function SessionTimePicker({
           </select>
         </label>
       </div>
-      <p className="muted small time-hint">
-        Choose an hour, minute, and AM or PM.
-      </p>
     </fieldset>
   );
 }

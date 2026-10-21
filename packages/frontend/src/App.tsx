@@ -87,6 +87,7 @@ export default function App() {
     );
   return (
     <AppLayout
+      session={auth.session}
       profile={
         auth.session
           ? {

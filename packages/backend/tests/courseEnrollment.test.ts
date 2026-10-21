@@ -12,11 +12,13 @@ const courses = [
     id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     department: "CSC",
     number: "202",
+    title: "Fixture course title",
   },
   {
     id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
     department: "MATH",
     number: "143",
+    title: null,
   },
   {
     id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
@@ -59,7 +61,10 @@ mock.method(
     if (url.pathname === "/rest/v1/course") {
       catalogCalls++;
       assert.equal(request.method, "GET");
-      assert.equal(url.searchParams.get("select"), "id,department,number");
+      assert.equal(
+        url.searchParams.get("select"),
+        "id,department,number,title",
+      );
       assert.equal(url.searchParams.get("order"), "id.asc");
       assert(request.headers.get("prefer")?.includes("count=exact"));
       if (failure)
@@ -79,6 +84,20 @@ mock.method(
       });
     }
     assert.equal(url.pathname, "/rest/v1/userCourse");
+    if (request.method === "DELETE") {
+      const userFilter = url.searchParams.get("userID");
+      const courseFilter = url.searchParams.get("courseID");
+      assert([`eq.${userID}`, `eq.${otherUserID}`].includes(userFilter ?? ""));
+      assert(courseFilter?.startsWith("eq."));
+      assert.equal(url.searchParams.size, 2);
+      if (failure)
+        return Response.json(
+          { code: failure, message: "private database details" },
+          { status: 400 },
+        );
+      stored.delete(`${userFilter!.slice(3)}/${courseFilter!.slice(3)}`);
+      return new Response(null, { status: 204 });
+    }
     assert.equal(request.method, "POST");
     assert.equal(url.searchParams.get("on_conflict"), "userID,courseID");
     assert(
@@ -210,4 +229,60 @@ test("empty catalogs and catalog/write errors are safe", async () => {
     ).status,
     500,
   );
+});
+
+function unenroll(
+  courseID: string,
+  token: string | null = "valid",
+  body?: unknown,
+) {
+  return fetch(`${base}/api/courses/enrolled/${courseID}`, {
+    method: "DELETE",
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+}
+test("removing courses requires Auth and rejects invalid IDs and identity overrides", async () => {
+  failure = null;
+  const before = calls;
+  for (const token of [null, "invalid"])
+    assert.equal((await unenroll(courses[0].id, token)).status, 401);
+  assert.equal((await unenroll("course-csc-202")).status, 400);
+  for (const body of [
+    { userID: otherUserID },
+    { courseID: courses[1].id },
+    [],
+    "invalid",
+  ])
+    assert.equal((await unenroll(courses[0].id, "valid", body)).status, 400);
+  assert.equal(calls, before);
+});
+test("removing enrollment preserves other users and courses and supports retries", async () => {
+  const response = await unenroll(
+    courses[0].id.toUpperCase() + `?userID=${otherUserID}`,
+  );
+  assert.equal(response.status, 204);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert(!stored.has(`${userID}/${courses[0].id}`));
+  assert(stored.has(`${otherUserID}/${courses[0].id}`));
+  assert(stored.has(`${userID}/${courses[1].id}`));
+  assert.equal((await unenroll(courses[0].id)).status, 204);
+  assert.equal(
+    (await unenroll("dddddddd-dddd-4ddd-8ddd-dddddddddddd")).status,
+    204,
+  );
+});
+test("failed removal keeps enrollment and returns a safe error", async () => {
+  failure = "XX000";
+  try {
+    const response = await unenroll(courses[1].id);
+    assert.equal(response.status, 500);
+    assert(!(await response.text()).includes("private"));
+    assert(stored.has(`${userID}/${courses[1].id}`));
+  } finally {
+    failure = null;
+  }
 });

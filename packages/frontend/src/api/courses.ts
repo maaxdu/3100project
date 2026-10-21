@@ -75,6 +75,35 @@ export async function enrollInCourses(
     );
 }
 
+export async function unenrollFromCourse(
+  session: AuthIdentity | null,
+  courseID: string,
+): Promise<void> {
+  if (!session?.access_token || !session.user?.id)
+    throw new Error("Sign in before removing courses.");
+  if (
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      courseID,
+    )
+  )
+    throw new Error("Select a valid enrolled course.");
+  const response = await fetch(
+    `${apiBaseUrl()}/api/courses/enrolled/${encodeURIComponent(courseID)}`,
+    {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${session.access_token}` },
+    },
+  );
+  if (!response.ok)
+    throw new Error(
+      response.status === 401
+        ? "Your session has expired. Please sign in again."
+        : "Unable to remove your enrolled course. Please try again.",
+    );
+  if (response.status !== 204)
+    throw new Error("Refresh to confirm whether your course was removed.");
+}
+
 /** Returns database course UUIDs; never synthesizes IDs from course labels. */
 export async function fetchEnrolledCourses(
   session:
@@ -124,6 +153,11 @@ function parseCourses(rows: unknown[]): Course[] {
       ) ||
       ![course.department, course.number].every(
         (value) => value === null || typeof value === "string",
+      ) ||
+      !(
+        course.title === undefined ||
+        course.title === null ||
+        typeof course.title === "string"
       )
     )
       throw new Error("The server returned invalid course data.");
@@ -133,6 +167,8 @@ function parseCourses(rows: unknown[]): Course[] {
       id: course.id,
       subject,
       number,
+      title:
+        typeof course.title === "string" ? course.title.trim() || null : null,
       code:
         [subject, number].filter(Boolean).join(" ") ||
         "Course label unavailable",

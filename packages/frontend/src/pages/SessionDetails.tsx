@@ -6,6 +6,7 @@ import { formatSessionDate } from "../utils/formatSessionDate";
 import type { PublicProfile } from "../data/publicProfiles";
 import AttendeeProfile from "../components/AttendeeProfile";
 import SessionChat from "../components/SessionChat";
+import SessionHostControls from "../components/SessionHostControls";
 
 function ProfileLinkIcon() {
   return (
@@ -37,6 +38,7 @@ export default function SessionDetails({
   const [busy, setBusy] = useState(false);
   const [membershipError, setMembershipError] = useState("");
   const [membershipStatus, setMembershipStatus] = useState("");
+  const [hostNotice, setHostNotice] = useState("");
   const operation = useRef(false);
   const active = useRef(true);
   useEffect(() => {
@@ -357,6 +359,17 @@ export default function SessionDetails({
             </button>
           </div>
           {membershipStatus && <p role="status">{membershipStatus}</p>}
+          {hostNotice && <p role="status">{hostNotice}</p>}
+          {host && (
+            <SessionHostControls
+              auth={auth.session}
+              session={session}
+              onUpdated={(message) => {
+                setHostNotice(message);
+                setRevision((value) => value + 1);
+              }}
+            />
+          )}
           {membershipError && (
             <>
               <p role="alert">{membershipError}</p>
