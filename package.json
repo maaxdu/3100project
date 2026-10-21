@@ -1,6 +1,7 @@
 {
   "name": "3100project",
   "private": true,
+  "type": "module",
   "version": "0.0.0",
   "workspaces": [
     "packages/*"
