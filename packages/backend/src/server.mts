@@ -13,6 +13,8 @@ dotenv.config({
 });
 
 export const app = express();
+// Vercel invokes the default export as the serverless request handler.
+export default app;
 const port = process.env.PORT || 8000;
 
 app.use(cors());
@@ -850,7 +852,10 @@ const handleInvalidJson: ErrorRequestHandler = (
 };
 app.use(handleInvalidJson);
 
-// Exporting the listener lets integration checks close it cleanly.
-export const server = app.listen(port, () => {
-  console.log(`Server is listening on port ${port}`);
-});
+// Keep a listener for local development and integration checks only. Vercel
+// invokes the Express app directly and must not create a long-lived listener.
+export const server = process.env.VERCEL
+  ? undefined
+  : app.listen(port, () => {
+      console.log(`Server is listening on port ${port}`);
+    });
