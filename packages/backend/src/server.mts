@@ -4,7 +4,7 @@ import cors from "cors";
 import dotenv from "dotenv";
 import { fileURLToPath } from "node:url";
 import { createClient } from "@supabase/supabase-js";
-import { parseSessionInput } from "./sessionInput.js";
+import { parseSessionInput } from "./sessionInput.mjs";
 
 // Works from both src/ and compiled dist/, regardless of the launch directory.
 dotenv.config({

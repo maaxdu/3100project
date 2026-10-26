@@ -5,7 +5,7 @@
   "type": "module",
   "main": "dist/server.mjs",
   "scripts": {
-    "dev": "tsx watch src/server.ts",
+    "dev": "tsx watch src/server.mts",
     "build": "tsc",
     "start": "node dist/server.mjs",
     "lint": "eslint ."
