@@ -77,6 +77,78 @@ app.get("/", (_req, res) => {
   res.send("StudySync API is running successfully!");
 });
 
+// Public sign-in. Supabase Auth compares the password against its stored hash
+// and issues the JWT; the browser then sends that token on protected calls.
+app.post("/api/auth/login", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const body: unknown = req.body;
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    res.status(400).json({ error: "Provide an email and password." });
+    return;
+  }
+  const { email, password, ...extra } = body as Record<string, unknown>;
+  if (
+    Object.keys(extra).length > 0 ||
+    typeof email !== "string" ||
+    !email.trim() ||
+    typeof password !== "string" ||
+    !password
+  ) {
+    res.status(400).json({ error: "Provide an email and password." });
+    return;
+  }
+
+  try {
+    // A per-request client: signing in on the shared admin client would
+    // replace its service-role credentials with this user's session.
+    const authClient = createClient(supabaseUrl, supabaseServiceKey, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+      },
+    });
+    const { data, error } = await authClient.auth.signInWithPassword({
+      email: email.trim(),
+      password,
+    });
+    if (error) {
+      if (error.code === "email_not_confirmed") {
+        res
+          .status(403)
+          .json({ error: "Please confirm your email before logging in." });
+      } else if (error.status === 429) {
+        res.status(429).json({
+          error: "Too many login attempts. Please wait and try again.",
+        });
+      } else if (
+        error.name === "AuthRetryableFetchError" ||
+        (error.status ?? 0) >= 500
+      ) {
+        res
+          .status(503)
+          .json({ error: "Authentication is temporarily unavailable." });
+      } else {
+        res.status(401).json({ error: "Invalid email or password." });
+      }
+      return;
+    }
+    if (!data.session) {
+      res.status(401).json({ error: "Invalid email or password." });
+      return;
+    }
+    res.json({
+      access_token: data.session.access_token,
+      refresh_token: data.session.refresh_token,
+      expires_in: data.session.expires_in,
+    });
+  } catch {
+    res
+      .status(503)
+      .json({ error: "Authentication is temporarily unavailable." });
+  }
+});
+
 app.get("/api/notifications", requireAuth, async (_req, res) => {
   res.set("Cache-Control", "no-store");
   try {
