@@ -1,4 +1,5 @@
 import type { Session as AuthSession } from "@supabase/supabase-js";
+import { isUuid } from "../utils/isUuid";
 
 async function throwIfSchemaMissing(response: Response) {
   if (response.status !== 503) return;
@@ -114,9 +115,7 @@ export async function fetchStudySession(
 ): Promise<StudySessionDetails | null> {
   if (!session?.access_token || !session.user?.id)
     throw new Error("Sign in before viewing this session.");
-  if (
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
-  )
+  if (!isUuid(id))
     return null;
   const baseUrl = (
     import.meta.env.VITE_API_URL ??
@@ -152,9 +151,7 @@ export async function updateSessionMembership(
 ): Promise<void> {
   if (!session?.access_token || !session.user?.id)
     throw new Error("Sign in before joining or leaving a session.");
-  if (
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
-  )
+  if (!isUuid(id))
     throw new Error("Invalid session ID.");
   const baseUrl = (
     import.meta.env.VITE_API_URL ??
@@ -323,9 +320,7 @@ export async function manageStudySession(
 ): Promise<void> {
   if (!session?.access_token || !session.user?.id)
     throw new Error("Sign in before managing a session.");
-  if (
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
-  )
+  if (!isUuid(id))
     throw new Error("Invalid session ID.");
   if (action === "edit" && !input) throw new Error("Provide session details.");
   const base = (

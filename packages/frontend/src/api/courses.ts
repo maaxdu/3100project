@@ -1,5 +1,6 @@
 import type { Session } from "@supabase/supabase-js";
 import type { Course } from "../data/courses";
+import { isUuid } from "../utils/isUuid";
 
 type AuthIdentity = Pick<Session, "access_token"> & {
   user: Pick<Session["user"], "id">;
@@ -81,11 +82,7 @@ export async function unenrollFromCourse(
 ): Promise<void> {
   if (!session?.access_token || !session.user?.id)
     throw new Error("Sign in before removing courses.");
-  if (
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-      courseID,
-    )
-  )
+  if (!isUuid(courseID))
     throw new Error("Select a valid enrolled course.");
   const response = await fetch(
     `${apiBaseUrl()}/api/courses/enrolled/${encodeURIComponent(courseID)}`,
@@ -147,10 +144,7 @@ function parseCourses(rows: unknown[]): Course[] {
     if (course === null) continue;
     if (
       typeof course !== "object" ||
-      typeof course.id !== "string" ||
-      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-        course.id,
-      ) ||
+      !isUuid(course.id) ||
       ![course.department, course.number].every(
         (value) => value === null || typeof value === "string",
       ) ||

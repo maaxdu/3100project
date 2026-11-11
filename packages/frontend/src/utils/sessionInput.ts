@@ -1,6 +1,7 @@
 import type { CreateStudySessionInput } from "../api/sessions";
 import type { Course } from "../data/courses";
 import type { SessionDraft } from "../data/localSessions";
+import { isUuid } from "./isUuid";
 
 /** Maps the existing form to database attributes without trusting any local demo identity. */
 export function buildSessionInput(
@@ -9,12 +10,7 @@ export function buildSessionInput(
   now = new Date(),
 ): CreateStudySessionInput {
   const course = enrolledCourses.find((course) => course.id === draft.courseId);
-  if (
-    !course ||
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-      course.id,
-    )
-  )
+  if (!course || !isUuid(course.id))
     throw new Error("Choose one of your enrolled courses.");
   const title = draft.topic.trim();
   if (!title) throw new Error("Enter a session topic.");
