@@ -1,3 +1,5 @@
+import { isUuid } from "./validation.mjs";
+
 export type CreateSessionInput = {
   courseID: string;
   title: string;
@@ -11,8 +13,6 @@ export type CreateSessionInput = {
 
 type Result =
   { data: CreateSessionInput; error?: never } | { data?: never; error: string };
-const uuidPattern =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Require an explicit timezone and reject JS's normalization of dates like Feb 30.
 function normalizeStartsAt(value: unknown): string | null {
@@ -57,7 +57,7 @@ export function parseSessionInput(body: unknown, now = Date.now()): Result {
   ]);
   if (Object.keys(fields).some((field) => !allowed.has(field)))
     return { error: "The session contains unsupported fields." };
-  if (typeof fields.courseID !== "string" || !uuidPattern.test(fields.courseID))
+  if (!isUuid(fields.courseID))
     return { error: "Choose a valid database course ID." };
   if (typeof fields.title !== "string" || !fields.title.trim())
     return { error: "A session title is required." };

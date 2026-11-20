@@ -5,6 +5,7 @@ import dotenv from "dotenv";
 import { fileURLToPath } from "node:url";
 import { createClient } from "@supabase/supabase-js";
 import { parseSessionInput } from "./sessionInput.mjs";
+import { isUuid } from "./validation.mjs";
 
 // Works from both src/ and compiled dist/, regardless of the launch directory.
 dotenv.config({
@@ -186,10 +187,7 @@ app.get("/api/notifications", requireAuth, async (_req, res) => {
 app.patch("/api/notifications/:id/read", requireAuth, async (req, res) => {
   const id = req.params.id;
   if (
-    typeof id !== "string" ||
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-      id,
-    ) ||
+    !isUuid(id) ||
     (req.body &&
       (typeof req.body !== "object" ||
         Array.isArray(req.body) ||
@@ -362,13 +360,7 @@ app.post("/api/courses/enrolled", requireAuth, async (req, res) => {
     !("courseIDs" in body) ||
     !Array.isArray(body.courseIDs) ||
     body.courseIDs.length === 0 ||
-    !body.courseIDs.every(
-      (id: unknown) =>
-        typeof id === "string" &&
-        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-          id,
-        ),
-    )
+    !body.courseIDs.every(isUuid)
   ) {
     res
       .status(400)
@@ -402,10 +394,7 @@ app.post("/api/courses/enrolled", requireAuth, async (req, res) => {
 app.delete("/api/courses/enrolled/:courseID", requireAuth, async (req, res) => {
   const courseID = req.params.courseID;
   if (
-    typeof courseID !== "string" ||
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-      courseID,
-    ) ||
+    !isUuid(courseID) ||
     (req.body &&
       (typeof req.body !== "object" ||
         Array.isArray(req.body) ||
@@ -521,10 +510,7 @@ app.get("/api/sessions/mine", requireAuth, async (_req, res) => {
 app.get("/api/sessions/:id", requireAuth, async (req, res) => {
   res.set("Cache-Control", "no-store");
   const id = req.params.id;
-  if (
-    typeof id !== "string" ||
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
-  ) {
+  if (!isUuid(id)) {
     res.status(400).json({ error: "Provide a valid database session ID." });
     return;
   }
@@ -554,10 +540,7 @@ app.post("/api/sessions/:id/membership", requireAuth, async (req, res) => {
   const id = req.params.id;
   const body: unknown = req.body;
   if (
-    typeof id !== "string" ||
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-      id,
-    ) ||
+    !isUuid(id) ||
     !body ||
     typeof body !== "object" ||
     Array.isArray(body) ||
@@ -637,10 +620,7 @@ app.post("/api/sessions/:id/membership", requireAuth, async (req, res) => {
 // The admin client bypasses RLS, so both chat endpoints explicitly check membership.
 const requireSessionMember: RequestHandler = async (req, res, next) => {
   const id = req.params.id;
-  if (
-    typeof id !== "string" ||
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
-  ) {
+  if (!isUuid(id)) {
     res.status(400).json({ error: "Provide a valid database session ID." });
     return;
   }
@@ -751,10 +731,7 @@ app.post(
 
 const manageSession: RequestHandler = async (req, res) => {
   const id = req.params.id;
-  if (
-    typeof id !== "string" ||
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
-  ) {
+  if (!isUuid(id)) {
     res.status(400).json({ error: "Provide a valid database session ID." });
     return;
   }

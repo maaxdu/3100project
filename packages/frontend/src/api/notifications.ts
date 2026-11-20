@@ -1,4 +1,6 @@
 import type { Session } from "@supabase/supabase-js";
+import { isUuid } from "../utils/isUuid";
+
 export type NotificationCredentials = Pick<Session, "access_token"> & {
   user: Pick<Session["user"], "id">;
 };
@@ -11,13 +13,12 @@ export type UserNotification = {
   sessionID: string | null;
   details?: unknown;
 };
-const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 function validNotification(value: unknown): value is UserNotification {
   if (!value || typeof value !== "object") return false;
   const row = value as Record<string, unknown>;
   return (
-    typeof row.id === "string" &&
-    uuid.test(row.id) &&
+    isUuid(row.id) &&
     ["type", "message"].every(
       (key) => row[key] === null || typeof row[key] === "string",
     ) &&
@@ -25,8 +26,7 @@ function validNotification(value: unknown): value is UserNotification {
     (row.createdAt === null ||
       (typeof row.createdAt === "string" &&
         Number.isFinite(Date.parse(row.createdAt)))) &&
-    (row.sessionID === null ||
-      (typeof row.sessionID === "string" && uuid.test(row.sessionID)))
+    (row.sessionID === null || isUuid(row.sessionID))
   );
 }
 async function request(
@@ -92,7 +92,7 @@ export async function markNotificationRead(
   id: string,
   signal?: AbortSignal,
 ): Promise<void> {
-  if (!uuid.test(id)) throw new Error("Invalid notification ID.");
+  if (!isUuid(id)) throw new Error("Invalid notification ID.");
   const result = await request(credentials, `/${encodeURIComponent(id)}/read`, {
     method: "PATCH",
     signal,

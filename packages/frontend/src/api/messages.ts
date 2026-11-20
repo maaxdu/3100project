@@ -1,4 +1,5 @@
 import type { Session } from "@supabase/supabase-js";
+import { isUuid } from "../utils/isUuid";
 
 type Credentials = Pick<Session, "access_token"> & {
   user: Pick<Session["user"], "id">;
@@ -47,11 +48,7 @@ async function requestMessages(
 ) {
   if (!credentials?.access_token || !credentials.user?.id)
     throw new ChatRequestError("Sign in to use group chat.", 401);
-  if (
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-      sessionID,
-    )
-  )
+  if (!isUuid(sessionID))
     throw new Error("Invalid session ID.");
   const base = (
     import.meta.env.VITE_API_URL ??
