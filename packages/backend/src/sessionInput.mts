@@ -9,6 +9,8 @@ export type CreateSessionInput = {
   topic: string | null;
 };
 
+export const MAX_TITLE_LENGTH = 100;
+
 type Result =
   { data: CreateSessionInput; error?: never } | { data?: never; error: string };
 const uuidPattern =
@@ -59,8 +61,12 @@ export function parseSessionInput(body: unknown, now = Date.now()): Result {
     return { error: "The session contains unsupported fields." };
   if (typeof fields.courseID !== "string" || !uuidPattern.test(fields.courseID))
     return { error: "Choose a valid database course ID." };
-  if (typeof fields.title !== "string" || !fields.title.trim())
-    return { error: "A session title is required." };
+  const title = typeof fields.title === "string" ? fields.title.trim() : "";
+  if (!title) return { error: "A session title is required." };
+  if (title.length > MAX_TITLE_LENGTH)
+    return {
+      error: `Session titles can be at most ${MAX_TITLE_LENGTH} characters.`,
+    };
   if (typeof fields.isVirtual !== "boolean")
     return { error: "Specify whether the session is virtual." };
   if (
@@ -94,7 +100,7 @@ export function parseSessionInput(body: unknown, now = Date.now()): Result {
   return {
     data: {
       courseID: fields.courseID.toLowerCase(),
-      title: fields.title.trim(),
+      title,
       startsAt,
       isVirtual: fields.isVirtual,
       maxSize: fields.maxSize,
