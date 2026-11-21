@@ -141,6 +141,16 @@ test("invalid or privileged fields never reach the RPC", async () => {
   assert.equal(calls.length, before);
 });
 
+test("an overlong title is rejected by the API before the database is called", async () => {
+  const before = calls.length;
+  const response = await post({ ...validInput(), title: "a".repeat(101) });
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), {
+    error: "Session titles can be at most 100 characters.",
+  });
+  assert.equal(calls.length, before);
+});
+
 test("in-person creation sends verified creator and normalized fields in one RPC", async () => {
   const input = {
     ...validInput(),

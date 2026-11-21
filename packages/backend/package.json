@@ -8,7 +8,8 @@
     "dev": "tsx watch src/server.mts",
     "build": "tsc",
     "start": "node dist/server.mjs",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test": "node --import tsx --test tests/*.test.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.117.3",
