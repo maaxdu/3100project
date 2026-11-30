@@ -26,6 +26,8 @@ export async function loginThroughBackend(
   });
   const body: unknown = await response.json().catch(() => null);
   const result = (body ?? {}) as Record<string, unknown>;
+  if (response.status === 401)
+    throw new LoginError("Incorrect email or password. Please try again.");
   if (!response.ok)
     throw new LoginError(
       typeof result.error === "string"

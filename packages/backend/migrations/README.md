@@ -93,6 +93,8 @@ It reads OpenAPI schema metadata, checks the required columns/function, and vali
 
 ## Session details and membership
 
+Host and member profiles also include `enrollments: [{ course: { department, number } | null }]`, read through the existing `userCourse` relationship. The session profile popup displays these course codes, omitting empty/deleted course relations. This uses the existing tables and requires no new migration. The read-only schema check validates this nested relationship query.
+
 `GET /api/sessions/:id` requires Auth and a valid session UUID. It queries only that ID and returns the session fields, course `{ id, department, number }`, host `{ id, name, year, major, pronouns }`, and members `{ userID, joinedAt, profile: { id, name, year, major, pronouns } }`. Emails are excluded. It returns 404 for an absent record, 400 for an invalid UUID, and a safe 500 for database errors, with `Cache-Control: no-store`. The frontend `fetchStudySession` helper validates identities and nullable legacy values.
 
 After the creation migration, review and apply [20261014_session_membership.sql](./20261014_session_membership.sql) in the Supabase SQL editor. It defines `set_study_session_membership(uuid, uuid, text)` without changing existing records, Auth, RLS, or table grants. Only `service_role` can execute it.
@@ -139,3 +141,11 @@ Run [20261016_notification_change_details.sql](./20261016_notification_change_de
 Edit notices save `sessionTitle`, `before`, `after`, and a `changes` array of `{ field, old, new }`. Snapshots contain only the public session fields needed to explain changes; course IDs are compared while labels are saved for display. A title/topic rename using the same text is described once. Status-only/no-op writes still generate no notice. Cancellation and reminder notices save `sessionTitle` and scheduled `startsAt`; these remain available after deletion and later edits. The RPC includes the optional `details` in each display row. The database `message` also contains readable change information; the frontend uses saved snapshots to display local dates and natural language. Legacy rows with null details fall back to their original message.
 
 Do not rerun older notification or management definitions after this migration; run the migrations in order so the latest function definitions remain active. The read-only schema script reports a pending change-details migration when the column is absent, without reading student notifications.
+
+## Lock started sessions
+
+Apply [20261130_lock_started_sessions.sql](./20261130_lock_started_sessions.sql) after the detailed notification migration. It preserves the current notification behavior and rejects edits, cancellations, and deletions once the stored start time has arrived, checking under the session row lock. Existing records and notification links remain available. Run this migration last; older management definitions would remove this restriction.
+
+## Restore detailed edit notifications
+
+If new edits still produce the generic “was edited” message, run [20261130_restore_detailed_notifications.sql](./20261130_restore_detailed_notifications.sql) last. It restores the snapshot helper, detailed edit trigger, and notification fetch function without replacing management or its started-session restriction. Older notification migrations can overwrite these definitions even when the details column exists. The metadata check cannot verify function bodies. Verify with a new edit and another member account; existing notices without saved change snapshots cannot be reconstructed.

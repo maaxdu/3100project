@@ -18,5 +18,3 @@
     { "source": "/(.*)", "destination": { "service": "frontend" } }
   ]
 }
-
-

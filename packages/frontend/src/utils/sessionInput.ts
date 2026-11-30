@@ -46,10 +46,8 @@ export function buildSessionInput(
   if (draft.format !== "In person" && draft.format !== "Virtual")
     throw new Error("Choose a session format.");
   const isVirtual = draft.format === "Virtual";
-  if (!isVirtual && (!draft.building.trim() || !draft.room.trim()))
-    throw new Error(
-      "Enter the building and room number for the in-person session.",
-    );
+  if (!isVirtual && !draft.building.trim())
+    throw new Error("Enter a building or location for the in-person session.");
   return {
     courseID: course.id,
     title,
@@ -59,7 +57,7 @@ export function buildSessionInput(
     maxSize,
     location: isVirtual
       ? "Virtual"
-      : `${draft.building.trim()}, Room ${draft.room.trim()}`,
+      : [draft.building.trim(), draft.room.trim()].filter(Boolean).join(", "),
     description: draft.details.trim() || null,
   };
 }

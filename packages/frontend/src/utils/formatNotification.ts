@@ -81,24 +81,35 @@ export function formatNotification(notification: UserNotification): string {
   // A format switch normally also changes location; describe the destination once.
   const display = changes.filter(
     (change) =>
-      change.field !== "isVirtual" ||
-      !changes.some((item) => item.field === "location"),
+      change.field !== "location" ||
+      !changes.some((item) => item.field === "isVirtual"),
   );
   if (!display.length) return fallback;
   const before = record(details.before),
     after = record(details.after);
+  function formatPlace(virtual: unknown, place: unknown) {
+    if (virtual === true) return "Virtual";
+    if (virtual === false)
+      return typeof place === "string" &&
+        place.trim() &&
+        place.trim().toLowerCase() !== "virtual"
+        ? `In Person at ${place.trim()}`
+        : "In Person";
+    return "an unspecified format";
+  }
+  const locationChange = changes.find((item) => item.field === "location");
   function describe(change: Record<string, unknown>, single: boolean) {
     const oldValue = text(change.old),
       newValue = text(change.new);
     switch (change.field) {
       case "startsAt":
-        return `${single ? "was changed" : "Time changed"} from ${time(change.old)} to ${time(change.new)}`;
+        return `${single ? "had its date/time changed" : "Date/time changed"} from ${time(change.old)} to ${time(change.new)}`;
       case "location":
-        return `${single ? "was changed" : "Location changed"} to ${location(change.new, after?.isVirtual)} (previously ${location(change.old, before?.isVirtual)})`;
+        return `${single ? "had its location changed" : "Location changed"} to ${location(change.new, after?.isVirtual)} (previously ${location(change.old, before?.isVirtual)})`;
       case "title":
         return `${single ? "was renamed" : "Title changed"} to “${newValue}”${single ? "" : ` (previously “${oldValue}”)`}`;
       case "isVirtual":
-        return `${single ? "changed" : "Format changed"} from ${change.old === null ? "not provided" : change.old ? "virtual" : "in person"} to ${change.new === null ? "not provided" : change.new ? "virtual" : "in person"}`;
+        return `${single ? "was changed" : "Format changed"} from ${formatPlace(change.old, before?.location ?? locationChange?.old)} to ${formatPlace(change.new, after?.location ?? locationChange?.new)}`;
       case "course":
         return `${single ? "changed courses" : "Course changed"} from ${oldValue} to ${newValue}`;
       case "maxSize":

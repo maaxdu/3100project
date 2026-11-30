@@ -27,7 +27,9 @@ test("schedule changes show old and new local times with their actual calendar d
     },
   ]);
   assert(
-    message.startsWith("Your session “Fixture session” was changed from "),
+    message.startsWith(
+      "Your session “Fixture session” had its date/time changed from ",
+    ),
   );
   assert(message.includes("Oct 16, 2026"));
   assert(message.includes("4:00 PM PDT"));
@@ -77,7 +79,11 @@ test("a location and format switch describes the virtual destination once", () =
     ],
     { before: { isVirtual: false }, after: { isVirtual: true } },
   );
-  assert(message.includes("was changed to a virtual session"));
+  assert(
+    message.includes(
+      "was changed from In Person at Library, Room 104 to Virtual",
+    ),
+  );
   assert(!message.includes("Format changed"));
 });
 test("renaming shows the old session name and new name", () => {
@@ -128,5 +134,30 @@ test("missing old dates, legacy notices, and unusable metadata remain readable",
       details: { sessionTitle: "Fixture session", startsAt: null },
     }),
     "Your session “Fixture session” was cancelled.",
+  );
+});
+
+test("virtual to in-person names the destination without duplicating the location", () => {
+  const message = edit(
+    [
+      { field: "isVirtual", old: true, new: false },
+      { field: "location", old: "Virtual", new: "DA LIBRARY, Fishbowl J" },
+    ],
+    {
+      before: { isVirtual: true, location: "Virtual" },
+      after: { isVirtual: false, location: "DA LIBRARY, Fishbowl J" },
+    },
+  );
+  assert.equal(
+    message,
+    "Your session “Fixture session” was changed from Virtual to In Person at DA LIBRARY, Fishbowl J.",
+  );
+});
+test("format-only changes still include the saved destination", () => {
+  assert.equal(
+    edit([{ field: "isVirtual", old: true, new: false }], {
+      after: { location: "Library" },
+    }),
+    "Your session “Fixture session” was changed from Virtual to In Person at Library.",
   );
 });

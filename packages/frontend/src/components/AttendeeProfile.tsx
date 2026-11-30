@@ -42,7 +42,14 @@ export default function AttendeeProfile({
         }
       }}
     >
-      <div className="profile-close-row">
+      <div className="attendee-profile-header">
+        <div className="profile-heading">
+          <ProfileAvatar firstName={profile.name} large />
+          <div>
+            <h2 id={titleId}>{profile.name}</h2>
+            {host && <p className="muted small">Session host</p>}
+          </div>
+        </div>
         <button
           type="button"
           className="button button-outline"
@@ -50,13 +57,6 @@ export default function AttendeeProfile({
         >
           Close
         </button>
-      </div>
-      <div className="profile-heading">
-        <ProfileAvatar firstName={profile.name} large />
-        <div>
-          <h2 id={titleId}>{profile.name}</h2>
-          {host && <p className="muted small">Session host</p>}
-        </div>
       </div>
       <h3 className="section-title">About</h3>
       <dl className="session-facts attendee-facts">

@@ -158,6 +158,7 @@ test("capacity, enrollment, missing session, migration, and DB failures are safe
       ["PT403", 403],
       ["PT404", 404],
       ["PT409", 409],
+      ["PT410", 410],
       ["PT412", 409],
       ["22023", 400],
       ["23503", 409],

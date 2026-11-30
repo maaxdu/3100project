@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
 import type { StudySessionDetails } from "../api/sessions";
@@ -11,7 +11,7 @@ import SessionFields from "./SessionFields";
 function initialDraft(session: StudySessionDetails): SessionDraft {
   const date = session.startsAt ? new Date(session.startsAt) : null;
   const pad = (value: number) => String(value).padStart(2, "0");
-  const location = session.location?.match(/^(.*),\s*Room\s+(.+)$/i);
+  const location = session.location?.match(/^(.*),\s*([^,]+)$/);
   return {
     courseId: session.courseID ?? "",
     topic: session.title ?? session.topic ?? "",
@@ -153,7 +153,19 @@ export default function SessionHostControls({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const operation = useRef(false);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
   if (session.creatorID !== auth.user.id) return null;
+  if (session.startsAt && Date.parse(session.startsAt) <= now)
+    return (
+      <p className="muted small">
+        This session has already started. Its details are saved for reference
+        and can no longer be edited or cancelled.
+      </p>
+    );
   async function cancelSession() {
     if (operation.current) return;
     operation.current = true;

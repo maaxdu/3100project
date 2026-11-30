@@ -23,6 +23,7 @@ const fixture = {
   host: {
     id: userID,
     name: "Test Host",
+    enrollments: [{ course: { department: "CS", number: "3100" } }],
     year: null,
     major: null,
     pronouns: null,
@@ -65,7 +66,7 @@ mock.method(
       assert.equal(url.searchParams.size, 2);
       assert.equal(
         url.searchParams.get("select"),
-        "id,creatorID,courseID,title,description,topic,location,isVirtual,maxSize,status,startsAt,course:courseID(id,department,number),host:creatorID(id,name,year,major,pronouns),members:sessionMember(userID,joinedAt,profile:userID(id,name,year,major,pronouns))",
+        "id,creatorID,courseID,title,description,topic,location,isVirtual,maxSize,status,startsAt,course:courseID(id,department,number),host:creatorID(id,name,year,major,pronouns,enrollments:userCourse(course:courseID(department,number))),members:sessionMember(userID,joinedAt,profile:userID(id,name,year,major,pronouns,enrollments:userCourse(course:courseID(department,number))))",
       );
       if (errorCode)
         return Response.json(

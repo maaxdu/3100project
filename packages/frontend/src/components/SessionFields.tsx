@@ -81,7 +81,7 @@ export default function SessionFields({
       {draft.format === "In person" && (
         <div className="form-row">
           <label>
-            Building
+            Building or location
             <input
               value={draft.building}
               placeholder="e.g. Library"
@@ -90,11 +90,10 @@ export default function SessionFields({
             />
           </label>
           <label>
-            Room number
+            Room or meeting spot (optional)
             <input
               value={draft.room}
-              placeholder="e.g. 104"
-              required
+              placeholder="e.g. Room 104, Fishbowl J, or lobby"
               onChange={(event) => update("room", event.target.value)}
             />
           </label>

@@ -9,23 +9,6 @@ import SessionChat from "../components/SessionChat";
 import SessionHostControls from "../components/SessionHostControls";
 import AddToCalendar from "../components/AddToCalendar";
 
-function ProfileLinkIcon() {
-  return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      aria-hidden="true"
-    >
-      <circle cx="12" cy="8" r="3.5" />
-      <path d="M5 21v-2a7 7 0 0 1 14 0v2" />
-    </svg>
-  );
-}
-
 export default function SessionDetails({
   id,
   auth,
@@ -39,6 +22,11 @@ export default function SessionDetails({
   const [busy, setBusy] = useState(false);
   const [membershipError, setMembershipError] = useState("");
   const [membershipStatus, setMembershipStatus] = useState("");
+  useEffect(() => {
+    if (!membershipStatus) return;
+    const timer = setTimeout(() => setMembershipStatus(""), 5000);
+    return () => clearTimeout(timer);
+  }, [membershipStatus]);
   const [hostNotice, setHostNotice] = useState("");
   const operation = useRef(false);
   const active = useRef(true);
@@ -98,7 +86,17 @@ export default function SessionDetails({
         pronouns: person.pronouns ?? "",
         major: person.major ?? "",
         year: person.year ?? "",
-        courses: [],
+        courses: [
+          ...new Set(
+            person.enrollments
+              .map(({ course }) =>
+                [course?.department?.trim(), course?.number?.trim()]
+                  .filter(Boolean)
+                  .join(" "),
+              )
+              .filter(Boolean),
+          ),
+        ].sort(),
       },
     });
   }
@@ -113,7 +111,7 @@ export default function SessionDetails({
       await updateSessionMembership(credentials, id, action);
       if (!active.current) return;
       setMembershipStatus(
-        action === "join" ? "You joined the session." : "You left the session.",
+        action === "join" ? "You’re in!" : "You left the session.",
       );
       try {
         const details = await fetchStudySession(credentials, id);
@@ -234,20 +232,15 @@ export default function SessionDetails({
     <section className="page">
       {back}
       <div className="detail-layout">
-        <div>
-          <p className="preview-note">
-            {host
-              ? "You’re hosting this session."
-              : joined
-                ? "You’re in!"
-                : "Find your next study group."}
-          </p>
-          <span className="badge course-badge">{course}</span>
-          {session.isVirtual !== null && (
-            <span className="badge">
-              {session.isVirtual ? "Virtual" : "In person"}
-            </span>
-          )}
+        <div className="session-detail-summary">
+          <div className="session-detail-tags">
+            <span className="badge course-badge">{course}</span>
+            {session.isVirtual !== null && (
+              <span className="badge">
+                {session.isVirtual ? "Virtual" : "In person"}
+              </span>
+            )}
+          </div>
           <h1>{title}</h1>
           <dl className="session-facts">
             {session.topic?.trim() && session.topic.trim() !== title && (
@@ -286,7 +279,6 @@ export default function SessionDetails({
                     onClick={() => viewProfile(session.host!)}
                   >
                     {hostName}
-                    <ProfileLinkIcon />
                   </button>
                 ) : (
                   hostName
@@ -320,7 +312,6 @@ export default function SessionDetails({
                         onClick={() => viewProfile(member.profile!)}
                       >
                         {member.profile.name?.trim() || "Student"}
-                        <ProfileLinkIcon />
                       </button>
                     ) : (
                       "Student"
@@ -372,7 +363,7 @@ export default function SessionDetails({
               sessionID={session.id}
             />
           </div>
-          {membershipStatus && <p role="status">{membershipStatus}</p>}
+
           {hostNotice && <p role="status">{hostNotice}</p>}
           {host && (
             <SessionHostControls
@@ -404,6 +395,16 @@ export default function SessionDetails({
           isMember={joined}
           memberCount={members.length}
         />
+      </div>
+      <div
+        className="session-toast-region"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      >
+        {membershipStatus && (
+          <p className="session-toast">{membershipStatus}</p>
+        )}
       </div>
       {selectedProfile && (
         <AttendeeProfile
