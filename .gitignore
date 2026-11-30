@@ -25,4 +25,3 @@ npm-debug.log*
 
 # Prisma
 packages/backend/prisma/dev.db
-
