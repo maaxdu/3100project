@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { formatNotification } from "../src/utils/formatNotification.ts";
 import type { UserNotification } from "../src/api/notifications.ts";
 

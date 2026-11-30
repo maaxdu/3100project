@@ -109,7 +109,7 @@ const fakeFetch: typeof globalThis.fetch = async (input, init) => {
   ]);
 };
 mock.method(globalThis, "fetch", fakeFetch);
-const { server } = await import("../src/server.js");
+const { server } = await import("../src/server.mjs");
 if (!server.listening) await once(server, "listening");
 const address = server.address();
 assert(address && typeof address !== "string");

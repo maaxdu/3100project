@@ -613,6 +613,34 @@ legend,
   gap: 12px;
   margin: 20px 0 12px;
 }
+.calendar-menu {
+  position: relative;
+}
+.calendar-menu-options {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 176px;
+  padding: 6px;
+  border: 2px solid var(--border);
+  border-radius: 7px;
+  background: white;
+  box-shadow: 0 6px 14px rgb(37 63 101 / 16%);
+}
+.calendar-menu-options button {
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: 5px;
+  color: var(--navy);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: left;
+}
+.calendar-menu-options button:hover,
+.calendar-menu-options button:focus-visible {
+  background: #e5eff9;
+}
 .chat-panel,
 .panel {
   background: white;

@@ -75,7 +75,7 @@ const fakeFetch: typeof globalThis.fetch = async (input, init) => {
   });
 };
 mock.method(globalThis, "fetch", fakeFetch);
-const { server } = await import("../src/server.js");
+const { server } = await import("../src/server.mjs");
 if (!server.listening) await once(server, "listening");
 const address = server.address();
 assert(address && typeof address !== "string");
@@ -138,6 +138,16 @@ test("invalid or privileged fields never reach the RPC", async () => {
     assert.equal(response.status, 400, JSON.stringify(body));
     assert.equal(typeof (await response.json()).error, "string");
   }
+  assert.equal(calls.length, before);
+});
+
+test("an overlong title is rejected by the API before the database is called", async () => {
+  const before = calls.length;
+  const response = await post({ ...validInput(), title: "a".repeat(101) });
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), {
+    error: "Session titles can be at most 100 characters.",
+  });
   assert.equal(calls.length, before);
 });
 

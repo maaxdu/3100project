@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
+import { LoginError, loginThroughBackend } from "../api/auth";
 import { fetchUserProfile, saveUserProfile } from "../api/profile";
 import type { UserProfile } from "../api/profile";
 import useAuthSession from "../hooks/useAuthSession";
@@ -88,7 +89,10 @@ export default function AuthForm({
               emailRedirectTo: `${window.location.origin}/login`,
             },
           })
-        : await supabase.auth.signInWithPassword({ email, password });
+        : // Our backend checks the password; the SDK then stores the session.
+          await supabase.auth.setSession(
+            await loginThroughBackend(email, password),
+          );
       if (authError) {
         if (signup) {
           setError(authError.message);
@@ -125,8 +129,12 @@ export default function AuthForm({
         return;
       }
       window.location.assign("/sessions");
-    } catch {
-      setError("Unable to reach the sign-in service. Please try again.");
+    } catch (submitError) {
+      setError(
+        submitError instanceof LoginError
+          ? submitError.message
+          : "Unable to reach the sign-in service. Please try again.",
+      );
     } finally {
       submitting.current = false;
       setBusy(false);

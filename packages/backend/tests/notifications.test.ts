@@ -79,7 +79,7 @@ mock.method(
     return Response.json({ id, read: true });
   },
 );
-const { server } = await import("../src/server.js");
+const { server } = await import("../src/server.mjs");
 if (!server.listening) await once(server, "listening");
 const address = server.address();
 assert(address && typeof address !== "string");

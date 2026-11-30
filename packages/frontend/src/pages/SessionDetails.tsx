@@ -7,6 +7,7 @@ import type { PublicProfile } from "../data/publicProfiles";
 import AttendeeProfile from "../components/AttendeeProfile";
 import SessionChat from "../components/SessionChat";
 import SessionHostControls from "../components/SessionHostControls";
+import AddToCalendar from "../components/AddToCalendar";
 
 export default function SessionDetails({
   id,
@@ -219,6 +220,13 @@ export default function SessionDetails({
       Number(a.userID === session.creatorID),
   );
   const hostName = session.host?.name?.trim() || "Host unavailable";
+  const calendarDescription = [
+    course,
+    `Host: ${hostName}`,
+    session.description?.trim(),
+  ]
+    .filter(Boolean)
+    .join("\n");
 
   return (
     <section className="page">
@@ -345,9 +353,15 @@ export default function SessionDetails({
                             ? "Session unavailable"
                             : "Join session"}
             </button>
-            <button className="button button-outline" disabled>
-              Add to calendar
-            </button>
+            <AddToCalendar
+              title={title}
+              startsAt={session.startsAt}
+              description={calendarDescription}
+              location={
+                session.location ?? (session.isVirtual ? "Virtual" : null)
+              }
+              sessionID={session.id}
+            />
           </div>
 
           {hostNotice && <p role="status">{hostNotice}</p>}
