@@ -90,7 +90,21 @@ export default function AuthForm({
           })
         : await supabase.auth.signInWithPassword({ email, password });
       if (authError) {
-        setError(authError.message);
+        if (signup) {
+          setError(authError.message);
+        } else if (authError.code === "invalid_credentials") {
+          setError("Incorrect email or password. Please try again.");
+        } else if (authError.status === 429) {
+          setError(
+            "Too many login attempts. Please wait a moment and try again.",
+          );
+        } else if (authError.code === "email_not_confirmed") {
+          setError(
+            "Please confirm your email using the link in your inbox, then log in.",
+          );
+        } else {
+          setError("Unable to log in right now. Please try again shortly.");
+        }
         return;
       }
       if (!data.session) {
@@ -218,12 +232,8 @@ export default function AuthForm({
     <section className="auth-page panel">
       <span className="eyebrow">StudySync</span>
       <h1>{signup ? "Create your account" : "Welcome back"}</h1>
-      <p className="muted">
-        {signup
-          ? "Find classmates to study with."
-          : "Your next study group starts here."}
-      </p>
-      <form onSubmit={handleSubmit}>
+      {signup && <p className="muted">Find classmates to study with.</p>}
+      <form className="auth-form" onSubmit={handleSubmit}>
         <fieldset className="form-fields" disabled={busy || !!auth.error}>
           {signup && (
             <div className="form-row">
@@ -278,8 +288,8 @@ export default function AuthForm({
           {busy ? "Please wait…" : signup ? "Sign up" : "Log in"}
         </button>
       </form>
-      <p>
-        {signup ? "Already have an account? " : "New to StudySync? "}
+      <p className="auth-switch">
+        {signup ? "Already have an account? " : "Don’t have an account? "}
         <a href={signup ? "/login" : "/signup"}>
           {signup ? "Log in" : "Sign up"}
         </a>

@@ -114,7 +114,7 @@ async function check() {
     ],
     [
       "session",
-      "id,creatorID,courseID,title,description,topic,location,isVirtual,maxSize,status,startsAt,course:courseID(id,department,number),host:creatorID(id,name,year,major,pronouns),members:sessionMember(userID,joinedAt,profile:userID(id,name,year,major,pronouns))",
+      "id,creatorID,courseID,title,description,topic,location,isVirtual,maxSize,status,startsAt,course:courseID(id,department,number),host:creatorID(id,name,year,major,pronouns,enrollments:userCourse(course:courseID(department,number))),members:sessionMember(userID,joinedAt,profile:userID(id,name,year,major,pronouns,enrollments:userCourse(course:courseID(department,number))))",
     ],
     ["userCourse", "course:courseID(id,department,number)"],
     ...(notificationsReady
@@ -141,7 +141,7 @@ async function check() {
   }
   console.log(
     membershipReady && managementReady && notificationDetailsReady
-      ? "Session reads, membership, management, and notifications schema are ready. No database records were read or changed."
+      ? "Session columns, RPC names, and relation queries are available. Function bodies and trigger definitions were not verified; test a new session edit to confirm detailed notifications. No database records were read or changed."
       : "Session read queries are ready; a session function migration is pending. No database records were read or changed.",
   );
 }

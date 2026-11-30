@@ -456,7 +456,7 @@ app.get("/api/sessions/:id", requireAuth, async (req, res) => {
     const { data, error } = await supabase
       .from("session")
       .select(
-        "id,creatorID,courseID,title,description,topic,location,isVirtual,maxSize,status,startsAt,course:courseID(id,department,number),host:creatorID(id,name,year,major,pronouns),members:sessionMember(userID,joinedAt,profile:userID(id,name,year,major,pronouns))",
+        "id,creatorID,courseID,title,description,topic,location,isVirtual,maxSize,status,startsAt,course:courseID(id,department,number),host:creatorID(id,name,year,major,pronouns,enrollments:userCourse(course:courseID(department,number))),members:sessionMember(userID,joinedAt,profile:userID(id,name,year,major,pronouns,enrollments:userCourse(course:courseID(department,number))))",
       )
       .eq("id", id)
       .maybeSingle();
@@ -718,6 +718,10 @@ const manageSession: RequestHandler = async (req, res) => {
         PT403: [403, "Only the host can manage this session."],
         PT404: [404, "Session not found."],
         PT409: [409, "Check your course enrollment and refresh the session."],
+        PT410: [
+          410,
+          "This session has already started and can no longer be edited or cancelled.",
+        ],
         PT412: [409, "Group size cannot be smaller than current attendance."],
         "22023": [400, "Check your session details."],
         "22P02": [400, "Check your session details."],

@@ -33,6 +33,9 @@ export type BrowseStudySession = {
 };
 
 export type SessionPerson = {
+  enrollments: {
+    course: { department: string | null; number: string | null } | null;
+  }[];
   id: string;
   name: string | null;
   year: string | null;
@@ -61,6 +64,24 @@ function isSessionPerson(value: unknown): value is SessionPerson {
   const row = value as Record<string, unknown>;
   return (
     typeof row.id === "string" &&
+    Array.isArray(row.enrollments) &&
+    row.enrollments.every((enrollment: unknown) => {
+      if (
+        !enrollment ||
+        typeof enrollment !== "object" ||
+        !("course" in enrollment)
+      )
+        return false;
+      const course = enrollment.course;
+      return (
+        course === null ||
+        (typeof course === "object" &&
+          ["department", "number"].every((key) => {
+            const value = (course as Record<string, unknown>)[key];
+            return value === null || typeof value === "string";
+          }))
+      );
+    }) &&
     ["name", "year", "major", "pronouns"].every(
       (key) => row[key] === null || typeof row[key] === "string",
     )
@@ -360,6 +381,7 @@ export async function manageStudySession(
       401: "Your session has expired. Please sign in again.",
       403: "Only the host can manage this session.",
       404: "Session not found. It may have been deleted.",
+      410: "This session has already started and can no longer be edited or cancelled.",
       409: "Check course enrollment and make sure group size is at least the current attendance. Refresh before retrying.",
     };
     throw new Error(
