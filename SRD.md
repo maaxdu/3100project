@@ -16,7 +16,10 @@
 ### Project Assets
 
 - GitHub: https://github.com/maaxdu/3100project
-- Deployment: [Link to Live Site]
+- Deployment: https://3100project.vercel.app/
+
+### Project blurb
+StudySync is a web application designed to help college students find, create, and organize study groups based on their courses, topics, and availability. Students can browse existing study sessions, filter sessions based on their needs, and create their own sessions to connect with other students. StudySync aims to make collaborative studying more accessible, simplify the process of coordinating study groups, and encourage academic collaboration among students.
 
 ### Document History
 
