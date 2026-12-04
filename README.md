@@ -1,6 +1,6 @@
 ## Project blurb
-StudySync is a web application designed to help college students find, create, and organize study groups based on their courses, topics, and availability. Students can browse existing study sessions, filter sessions based on their needs, and create their own sessions to connect with other students. StudySync aims to make collaborative studying more accessible, simplify the process of coordinating study groups, and encourage academic collaboration among students.
 
+StudySync is a web application designed to help college students find, create, and organize study groups based on their courses, topics, and availability. Students can browse existing study sessions, filter sessions based on their needs, and create their own sessions to connect with other students. StudySync aims to make collaborative studying more accessible, simplify the process of coordinating study groups, and encourage academic collaboration among students.
 
 ## Development Environment Setup
 
@@ -96,3 +96,39 @@ conventions, and the pull request process.
 
 See [TESTING.md](./TESTING.md) for additional information about running
 and writing tests.
+
+## Continuous integration and deployment
+
+**Live app:** https://3100project.vercel.app/
+
+GitHub Actions runs [`.github/workflows/ci-testing.yml`](./.github/workflows/ci-testing.yml):
+
+- **CI (every push and pull request to `main`):** `npm ci`, then
+  `npm run lint` (ESLint for both packages and the Prettier check),
+  `npm run build` (both packages) and `npm test`. The tests mock Supabase,
+  so CI needs no secrets or database.
+- **CD (pushes to `main` only, after CI passes):** deploys the frontend and
+  backend to Vercel production with the Vercel CLI. Vercel's own automatic
+  deploys from `main` are turned off in `vercel.json`, so code only reaches
+  production after it passes CI.
+
+You can run the same checks locally before pushing:
+
+```bash
+npm run lint && npm run build && npm test
+```
+
+### One-time deployment setup
+
+The deploy job needs three repository secrets, added in GitHub under
+**Settings > Secrets and variables > Actions** by someone with access to the
+Vercel project:
+
+| Secret              | Where to find it                                  |
+| ------------------- | ------------------------------------------------- |
+| `VERCEL_TOKEN`      | Vercel **Account Settings > Tokens**: create one  |
+| `VERCEL_ORG_ID`     | Vercel **Team Settings > General**: Team ID       |
+| `VERCEL_PROJECT_ID` | Vercel project **Settings > General**: Project ID |
+
+The app's Supabase environment variables stay in the Vercel project's
+settings, as before.

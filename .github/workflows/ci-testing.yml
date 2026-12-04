@@ -1,0 +1,51 @@
+name: CI Testing
+
+# CI runs on every push and pull request to main.
+# CD (the deploy job) runs only after CI passes on a push to main.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build:
+    name: Lint, build and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # ESLint for both packages, then the Prettier format check.
+      - run: npm run lint
+      - run: npm run build
+      # Tests mock Supabase and the network, so no secrets or database are needed.
+      - run: npm test
+
+  deploy:
+    name: Deploy to Vercel
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      # Repository secrets (Settings > Secrets and variables > Actions).
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check Vercel secrets
+        run: |
+          if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_PROJECT_ID" ]; then
+            echo "::error::Add the VERCEL_TOKEN, VERCEL_ORG_ID and VERCEL_PROJECT_ID repository secrets to enable deployment."
+            exit 1
+          fi
+      # Vercel builds and deploys both services (vercel.json) to production.
+      - name: Deploy to production
+        run: npx --yes vercel@latest deploy --prod --yes --token="$VERCEL_TOKEN"

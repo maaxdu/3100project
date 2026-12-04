@@ -11,6 +11,8 @@
     "format:check": "prettier --check './**/*.{js,jsx,ts,tsx,css,md,json}' --config ./.prettierrc",
     "lint:frontend": "npm run lint --workspace=frontend",
     "lint:backend": "npm run lint --workspace=backend",
+    "lint": "npm run lint --workspaces && npm run format:check",
+    "build": "npm run build --workspaces",
     "test": "npm test --workspaces --if-present"
   },
   "devDependencies": {
