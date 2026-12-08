@@ -1,6 +1,26 @@
 ## Project blurb
+
 StudySync is a web application designed to help college students find, create, and organize study groups based on their courses, topics, and availability. Students can browse existing study sessions, filter sessions based on their needs, and create their own sessions to connect with other students. StudySync aims to make collaborative studying more accessible, simplify the process of coordinating study groups, and encourage academic collaboration among students.
 
+**Live app:** https://3100project.vercel.app/
+
+To try it, click **Sign Up**, create an account with your email address,
+confirm it from the email if asked, then log in.
+
+## Documentation
+
+| Document                                                                                                    | Last updated |
+| ----------------------------------------------------------------------------------------------------------- | ------------ |
+| [Software Requirements (SRD)](./SRD.md)                                                                     | Dec 7, 2026  |
+| [Architecture and monorepo structure](./docs/architecture.md)                                               | Dec 7, 2026  |
+| [UML class diagram](./docs/class-diagram.md)                                                                | Oct 9, 2026  |
+| [UI prototype and storyboard (TE3)](./docs/ui-prototype.md)                                                 | Sep 28, 2026 |
+| [Design and architectural patterns (TE4, PDF)](./docs/TE4-Design-and-Architectural-Patterns.pdf)            | Oct 16, 2026 |
+| Access control (TE6): [before](./docs/access-control-before.md) and [after](./docs/access-control-after.md) | Nov 6, 2026  |
+| [Testing guide (TE7)](./TESTING.md)                                                                         | Nov 20, 2026 |
+| [Contributing guide](./CONTRIBUTING.md)                                                                     | Sep 14, 2026 |
+
+All design documents live in the [`docs/`](./docs) folder.
 
 ## Development Environment Setup
 
@@ -28,8 +48,8 @@ npm --version
 Clone the StudySync repository from GitHub and navigate into the project directory:
 
 ```bash
-git clone <repository-url>
-cd StudySync
+git clone https://github.com/maaxdu/3100project.git
+cd 3100project
 ```
 
 ### 3. Install Dependencies
