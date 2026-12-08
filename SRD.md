@@ -220,67 +220,81 @@ Automatically archive a session after its date/time has passed.
 
 ## 5. System Architecture
 
+StudySync uses a layered architecture (React client, Express API, Supabase
+Postgres). See [docs/architecture.md](./docs/architecture.md) for the
+diagram, the monorepo structure, and how each module maps to the code.
+
 **Tech stack:**
 
-| Layer         | Technology                                                              |
-| ------------- | ----------------------------------------------------------------------- |
-| Frontend      | React + TypeScript (Vite)                                               |
-| Styling       | Tailwind CSS                                                            |
-| Backend       | Node.js + Express (TypeScript)                                          |
-| Database      | PostgreSQL (hosted on Supabase)                                         |
-| Data Access   | Supabase JS client (`@supabase/supabase-js`), no ORM                    |
-| Auth          | Supabase Auth (email/password + Google OAuth)                           |
-| Monorepo Tool | npm workspaces                                                          |
-| Linting       | ESLint (frontend + backend)                                             |
-| Formatting    | Prettier                                                                |
-| Hosting       | Vercel (frontend) + Railway/Render (backend) + Supabase (database/auth) |
+| Layer         | Technology                                               |
+| ------------- | -------------------------------------------------------- |
+| Frontend      | React + TypeScript (Vite)                                |
+| Styling       | Tailwind CSS                                             |
+| Backend       | Node.js + Express (TypeScript)                           |
+| Database      | PostgreSQL (hosted on Supabase)                          |
+| Data Access   | Supabase JS client (`@supabase/supabase-js`), no ORM     |
+| Auth          | Supabase Auth (email/password + Google OAuth)            |
+| Monorepo Tool | npm workspaces                                           |
+| Linting       | ESLint (frontend + backend)                              |
+| Formatting    | Prettier                                                 |
+| Hosting       | Vercel (frontend and backend) + Supabase (database/auth) |
 
 ### 5.1 REST API Endpoints
 
+Every route except `POST /api/auth/login` requires a Supabase access token
+in the `Authorization: Bearer <token>` header. The backend verifies it
+with Supabase Auth and uses the verified user ID, never an ID sent by the
+browser. Sign-up and Google OAuth go through the Supabase Auth SDK in the
+browser.
+
 **Auth**
 
-Sign-up, login, and Google OAuth are handled client-side by the Supabase
-Auth SDK — they do not go through our API. Express only verifies the
-Supabase-issued JWT (sent as a bearer token) on protected routes.
-
-| Method | URL            | Description                                                    |
-| ------ | -------------- | -------------------------------------------------------------- |
-| GET    | `/api/auth/me` | Verify the Supabase JWT and return (or create) the app profile |
+| Method | URL               | Description                                                        |
+| ------ | ----------------- | ------------------------------------------------------------------ |
+| POST   | `/api/auth/login` | Sign in with email and password; returns access and refresh tokens |
 
 **Users**
 
-| Method | URL                      | Description                   |
-| ------ | ------------------------ | ----------------------------- |
-| GET    | `/api/users/:id`         | Get a user profile            |
-| PUT    | `/api/users/:id`         | Update a user profile         |
-| GET    | `/api/users/:id/courses` | Get a user's enrolled courses |
+| Method | URL              | Description                                       |
+| ------ | ---------------- | ------------------------------------------------- |
+| GET    | `/api/users`     | Get the signed-in user's profile                  |
+| PUT    | `/api/users/:id` | Create or update the signed-in user's own profile |
 
 **Courses**
 
-| Method | URL                                | Description               |
-| ------ | ---------------------------------- | ------------------------- |
-| GET    | `/api/courses`                     | List/search courses       |
-| POST   | `/api/users/:id/courses`           | Enroll a user in a course |
-| DELETE | `/api/users/:id/courses/:courseId` | Drop a course             |
+| Method | URL                               | Description                                |
+| ------ | --------------------------------- | ------------------------------------------ |
+| GET    | `/api/courses`                    | List the course catalog                    |
+| GET    | `/api/courses/enrolled`           | List the signed-in user's enrolled courses |
+| POST   | `/api/courses/enrolled`           | Enroll in one or more courses              |
+| DELETE | `/api/courses/enrolled/:courseID` | Drop a course                              |
 
 **Sessions**
 
-| Method | URL                       | Description                |
-| ------ | ------------------------- | -------------------------- |
-| GET    | `/api/sessions`           | List sessions (filterable) |
-| POST   | `/api/sessions`           | Create a session           |
-| GET    | `/api/sessions/:id`       | Get session details        |
-| PUT    | `/api/sessions/:id`       | Update a session           |
-| DELETE | `/api/sessions/:id`       | Cancel a session           |
-| POST   | `/api/sessions/:id/join`  | Join a session             |
-| DELETE | `/api/sessions/:id/leave` | Leave a session            |
+| Method | URL                            | Description                                       |
+| ------ | ------------------------------ | ------------------------------------------------- |
+| GET    | `/api/sessions`                | List study sessions                               |
+| GET    | `/api/sessions/mine`           | List sessions the user hosts or has joined        |
+| POST   | `/api/sessions`                | Create a session (the creator joins as host)      |
+| GET    | `/api/sessions/:id`            | Get session details, host, and members            |
+| PUT    | `/api/sessions/:id`            | Edit a session (creator only)                     |
+| POST   | `/api/sessions/:id/cancel`     | Cancel a session (creator only)                   |
+| DELETE | `/api/sessions/:id`            | Delete a session (creator only)                   |
+| POST   | `/api/sessions/:id/membership` | Join or leave (`{ "action": "join" \| "leave" }`) |
+
+**Messages**
+
+| Method | URL                          | Description                                  |
+| ------ | ---------------------------- | -------------------------------------------- |
+| GET    | `/api/sessions/:id/messages` | Get a session's chat messages (members only) |
+| POST   | `/api/sessions/:id/messages` | Send a chat message (members only)           |
 
 **Notifications**
 
-| Method | URL                           | Description                  |
-| ------ | ----------------------------- | ---------------------------- |
-| GET    | `/api/notifications`          | Get the user's notifications |
-| PUT    | `/api/notifications/:id/read` | Mark a notification as read  |
+| Method | URL                           | Description                                   |
+| ------ | ----------------------------- | --------------------------------------------- |
+| GET    | `/api/notifications`          | Get the user's notifications and unread count |
+| PATCH  | `/api/notifications/:id/read` | Mark a notification as read                   |
 
 ### 5.2 Database Schema
 
@@ -299,7 +313,9 @@ password field of our own). Draft schema (fields, high-level):
 - **SessionMember** (join) — session_id, user_id, joined_at
 - **Notification** — id, user_id, type, message, read, created_at
 
-_(UML/ER diagram: TODO — attach once the schema/migrations are finalized.)_
+See the [UML class diagram](./docs/class-diagram.md) (last updated Oct 9, 2026). The
+SQL that creates the tables is in
+[`packages/backend/migrations`](./packages/backend/migrations).
 
 ---
 
@@ -307,8 +323,9 @@ _(UML/ER diagram: TODO — attach once the schema/migrations are finalized.)_
 
 ### 6.1 Wireframes / Mockups
 
-TODO — no wireframes yet. Add Figma/mockup links here once the frontend
-lead produces them.
+See the [UI prototype and storyboard](./docs/ui-prototype.md) (TE3, last
+updated Sep 28, 2026). It shows wireframes for finding and joining a
+session, hosting a session, error states, and the desktop layout.
 
 ---
 

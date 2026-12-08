@@ -1,0 +1,95 @@
+%% StudySync UML class diagram (TE3). Source for docs/images/class-diagram.png.
+%% Last updated: 2026-10-09. Render with GitHub, mermaid.live, or the Mermaid CLI.
+classDiagram
+  direction LR
+  class User {
+    <<persistent>>
+    -id: UUID
+    -email: String
+    -name: String
+    -major: String
+    -year: int
+    -avatarUrl: String
+    -createdAt: DateTime
+    +updateProfile(name: String, major: String, year: int) void
+    +enrollInCourse(courseId: UUID) UserCourse
+    +dropCourse(courseId: UUID) void
+    +createSession(courseId: UUID, title: String, dateTime: DateTime) Session
+    +getNotifications() Notification[]
+  }
+  class Course {
+    <<persistent>>
+    -id: UUID
+    -department: String
+    -number: String
+    -title: String
+    -term: String
+    -/code: String «transient»
+    +getCode() String
+    +getUpcomingSessions() Session[]
+  }
+  class UserCourse {
+    <<persistent>>
+    -userId: UUID
+    -courseId: UUID
+    +getCourse() Course
+  }
+  class Session {
+    <<persistent>>
+    -id: UUID
+    -creatorId: UUID
+    -courseId: UUID
+    -title: String
+    -description: String
+    -topic: String
+    -location: String
+    -isVirtual: boolean
+    -dateTime: DateTime
+    -maxSize: int
+    -status: String
+    -createdAt: DateTime
+    -/seatsLeft: int «transient»
+    +join(userId: UUID) SessionMember
+    +leave(userId: UUID) void
+    +updateDetails(requesterId: UUID, title: String, dateTime: DateTime) void
+    +cancel(requesterId: UUID) void
+    +isFull() boolean
+    -isCreator(userId: UUID) boolean
+  }
+  class SessionMember {
+    <<persistent>>
+    -sessionId: UUID
+    -userId: UUID
+    -joinedAt: DateTime
+    +getUser() User
+  }
+  class Message {
+    <<persistent>>
+    -id: UUID
+    -sessionId: UUID
+    -senderId: UUID
+    -content: String
+    -sentAt: DateTime
+    +getContent() String
+    -isValidContent(content: String) boolean
+  }
+  class Notification {
+    <<persistent>>
+    -id: UUID
+    -userId: UUID
+    -type: String
+    -message: String
+    -read: boolean
+    -createdAt: DateTime
+    +markAsRead() void
+  }
+
+  User "1" --> "1..N" UserCourse : registers
+  UserCourse "1..N" --> "1" Course : refers to
+  User "1" --> "1..N" Session : creates
+  Session "1..N" --> "1" Course : is for
+  User "1" --> "1..N" SessionMember : joins as
+  SessionMember "1..N" --> "1" Session : belongs to
+  User "1" --> "1..N" Message : sends
+  Message "1..N" --> "1" Session : is posted in
+  User "1" --> "1..N" Notification : receives
