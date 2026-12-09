@@ -33,7 +33,8 @@ jobs:
     env:
       # Repository secrets (Settings > Secrets and variables > Actions).
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      # The Vercel CLI reads the team ID from VERCEL_ORG_ID.
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_TEAM_ID }}
       VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
     steps:
       - uses: actions/checkout@v4
@@ -43,7 +44,7 @@ jobs:
       - name: Check Vercel secrets
         run: |
           if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_PROJECT_ID" ]; then
-            echo "::error::Add the VERCEL_TOKEN, VERCEL_ORG_ID and VERCEL_PROJECT_ID repository secrets to enable deployment."
+            echo "::error::Add the VERCEL_TOKEN, VERCEL_TEAM_ID and VERCEL_PROJECT_ID repository secrets to enable deployment."
             exit 1
           fi
       # Vercel builds and deploys both services (vercel.json) to production.

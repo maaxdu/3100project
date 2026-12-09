@@ -147,7 +147,7 @@ Vercel project:
 | Secret              | Where to find it                                  |
 | ------------------- | ------------------------------------------------- |
 | `VERCEL_TOKEN`      | Vercel **Account Settings > Tokens**: create one  |
-| `VERCEL_ORG_ID`     | Vercel **Team Settings > General**: Team ID       |
+| `VERCEL_TEAM_ID`    | Vercel **Team Settings > General**: Team ID       |
 | `VERCEL_PROJECT_ID` | Vercel project **Settings > General**: Project ID |
 
 The app's Supabase environment variables stay in the Vercel project's
